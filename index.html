@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="lt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"></head><body>
+<title>Bičiulių parkas statybų eiga · demo</title>
+<meta name="claude:search" content="Interaktyvus 3D kvartalo planas statybų darbų eigai sekti, rodomas fiksuotu kampu su priartinimu. Paspaudus namą galima pažymėti atliktus etapus nuo nužymėjimo, žemės darbų, kanalizacijos ir putplasčio iki sienų, stogo, langų, fasado ir aplinkos, o 3D modelyje matosi atitinkami sluoksniai. Viršuje juosta rodo, kokias medžiagas laikas užsakyti pagal darbų eigą, ir trukdžius; šone 21 dienos orų prognozė. Yra bendras projekto pokalbis. Prie kiekvieno etapo darbų vadovai gali rašyti pastabas ir įkelti nuotraukas, kurias mato visi. Kiekvienam namui yra dokumentų sąrašas: sutartis, grafikas, statybos leidimas, architektės ir konstruktoriaus patvirtinti brėžiniai, statybos darbų aktai. Yra namų sąrašas pagal gatves, etapų suvestinė, komentarų srautas ir pakeitimų žurnalas. Panašu į statybų aikštelės valdymo lentą arba BIM progreso žemėlapį.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: construction site board for the foundation crew and managers
+   IDEA the site manager's progress plan: each plot is a cell you tick, and the model builds itself layer by layer
+   PICTURE the full 3D district, every house showing exactly the layers marked done
+   COLOUR ink #15181c, white panels, safety orange #f26b1d (the sewer-pipe colour) as the one accent, concrete greys, green only for "done"
+   TYPE Hanken Grotesk 800 titles + Hanken Grotesk text
+   LAYOUT laptop: 3D fills the screen, left rail with tabs (houses / stages / log), house card floats right; phone: 3D top 52%, sheet below */
+:root{color-scheme:light dark;--bg:light-dark(#eef0ee,#101214);--panel:light-dark(#ffffff,#1a1d21);--ink:light-dark(#15181c,#eceff1);--mute:light-dark(#5d656d,#9aa3ab);--line:light-dark(#dde1e4,#2c3137);--soft:light-dark(#f3f5f6,#22262b);--acc:#f26b1d;--ok:#2e9d57;--okbg:light-dark(#e3f4e9,#16301f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 "Hanken Grotesk",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:360px 1fr;grid-template-rows:100%}
+#side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:3;padding-left:env(safe-area-inset-left,0px)}
+#stage{position:relative;overflow:hidden;background:#e4e9e6}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;}
+.vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(10,20,30,.22));z-index:1}
+.hd{padding:18px 18px 12px;border-bottom:1px solid var(--line)}
+.hd h1{font-size:30px;line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800}
+.hd .sub{color:var(--mute);margin-top:4px;font-size:14px}
+.tot{display:flex;align-items:flex-end;gap:12px;margin-top:14px}
+.tot b{font-size:44px;line-height:1;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.tot span{color:var(--mute);font-size:13px;padding-bottom:5px}
+.segbar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--soft);margin-top:10px}
+.segbar i{display:block;height:100%}
+.tabs{display:flex;gap:4px;padding:10px 12px 0;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:none;padding:9px 12px;border-bottom:3px solid transparent;font-weight:600;color:var(--mute);cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+.pane{flex:1;overflow:auto;padding:8px 12px 20px}
+.grp{margin-top:10px}
+.grp h3{font-size:13px;margin:6px 6px;color:var(--mute);font-weight:600;display:flex;justify-content:space-between}
+.hrow{display:grid;grid-template-columns:22px 64px 1fr 44px;align-items:center;gap:8px;padding:7px 6px;border-radius:8px;cursor:pointer}
+.hrow:hover{background:var(--soft)}
+.hrow.sel{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.hrow input{width:16px;height:16px;margin:0;accent-color:var(--acc)}
+.hrow .n{font-weight:700;white-space:nowrap}
+.hrow .pc{text-align:right;font-variant-numeric:tabular-nums;color:var(--mute);font-size:13px}
+.mini{display:flex;gap:2px}
+.mini i{flex:1;height:10px;border-radius:2px;background:var(--soft)}
+.mini i.d{background:var(--ok)}
+.bulk{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:10px 12px;display:grid;gap:8px}
+.bulk[hidden]{display:none}
+.bulk .r{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select,input[type=date],textarea{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--panel);color:var(--ink)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:600}
+.btn:hover{background:var(--soft)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri:hover{filter:brightness(1.05)}
+.strow{display:grid;grid-template-columns:24px 1fr 70px;gap:8px;align-items:center;padding:7px 6px;border-radius:8px;cursor:pointer}
+.strow:hover,.strow.on{background:var(--soft)}
+.strow .k{font-weight:700;color:var(--mute);font-variant-numeric:tabular-nums}
+.strow .bar{height:6px;background:var(--soft);border-radius:3px;margin-top:4px;overflow:hidden}
+.strow .bar i{display:block;height:100%;background:var(--ok)}
+.strow .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.log{list-style:none;margin:0;padding:0}
+.log li{padding:8px 6px;border-bottom:1px solid var(--line);font-size:14px}
+.log li small{display:block;color:var(--mute)}
+.empty{color:var(--mute);padding:14px 6px;font-size:14px}
+#card,#mp{position:absolute;top:62px;right:126px;width:410px;max-height:calc(100% - 76px);display:flex;flex-direction:column;background:var(--panel);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:4;overflow:hidden}
+#card[hidden],#mp[hidden]{display:none!important}
+.ch{padding:16px 16px 10px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:4px 10px}
+.ch h2{margin:0;font-size:26px;line-height:1.05;letter-spacing:-.02em;font-weight:800}
+.ch .meta{grid-column:1/-1;color:var(--mute);font-size:13px}
+.ch .x{border:0;background:var(--soft);width:34px;height:34px;border-radius:17px;cursor:pointer;font-size:18px}
+.units{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.units span{font-size:12px;background:var(--soft);border-radius:6px;padding:3px 7px;white-space:nowrap}
+.units span.sold{color:var(--mute)}
+.cb{overflow:auto;padding:6px 10px 14px}
+.st{display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:8px;padding:6px 6px;border-radius:9px}
+.st:hover{background:var(--soft)}
+.st .ck{width:26px;height:26px;border-radius:7px;border:2px solid var(--line);background:var(--panel);cursor:pointer;display:grid;place-items:center;padding:0}
+.st.d .ck{background:var(--ok);border-color:var(--ok);color:#fff}
+.st .t{font-weight:600;font-size:14px;line-height:1.2}
+.st .t small{display:block;color:var(--mute);font-weight:400;font-size:12px}
+.st input[type=date]{font-size:13px;padding:3px 4px;width:112px}
+.st:not(.d) input[type=date]{visibility:hidden}
+.note{padding:4px 6px}
+.stw{border-radius:9px}
+.st{grid-template-columns:30px 1fr auto auto!important}
+.cm{border:0;background:none;color:var(--mute);display:flex;align-items:center;gap:3px;font-size:13px;font-weight:700;cursor:pointer;padding:4px;border-radius:6px;min-width:36px;justify-content:center}
+.cm:hover{background:var(--line)}
+.cm.has{color:var(--acc)}
+.cm svg{width:17px;height:17px}
+.last{display:block;font-size:12px;color:var(--mute);font-weight:400;font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thr{margin:2px 6px 10px 44px;border-left:2px solid var(--line);padding-left:10px}
+.cmt{padding:5px 0;font-size:14px}
+.cmt b{font-size:13px}
+.cmt time{color:var(--mute);font-size:12px;margin-left:6px}
+.cmt p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.cmt .st2{font-size:12px;color:var(--acc);font-weight:600}
+.del{border:0;background:none;color:var(--mute);font-size:12px;cursor:pointer;margin-left:6px;text-decoration:underline;padding:0}
+.cf{display:flex;gap:6px;align-items:flex-end;margin-top:6px}
+.cf textarea{flex:1;font-size:15px;min-height:42px;resize:vertical;padding:6px 8px}
+.cf .btn{padding:8px 10px}
+.gen h4{margin:14px 6px 2px;font-size:15px}
+.gen .thr{margin-left:6px}
+.clist .ci{padding:9px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
+.clist .ci:hover{background:var(--soft)}
+.clist .ci small{display:block;color:var(--mute);font-size:12px}
+.clist .ci p{margin:3px 0 0;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.hrow{grid-template-columns:22px 64px 1fr auto 40px!important}
+.cc{font-size:12px;color:var(--acc);font-weight:700;display:flex;align-items:center;gap:2px}
+.cc svg{width:13px;height:13px}
+.tabs button{padding:9px 7px;font-size:13.5px}
+.docs{margin:4px 2px 12px;padding:8px 8px 4px;border:1px solid var(--line);border-radius:10px}
+.docs h4{margin:0 4px 6px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+.docs h4 span{font-size:13px;color:var(--mute)}
+.dk{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:start;padding:6px 4px;border-top:1px solid var(--line)}
+.dst{width:20px;height:20px;border-radius:10px;background:#d9483b;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800;margin-top:1px}
+.dk.ok .dst{background:var(--ok)}
+.dl b{display:block;font-size:13px;line-height:1.3}
+.dl small{color:#d9483b;font-size:12px;font-weight:600}
+.dl a{display:inline;font-size:13px;color:var(--acc);overflow-wrap:anywhere}
+.dl .fi{display:block;margin-top:2px}
+.btn.up{padding:5px 9px;font-size:12px;white-space:nowrap}
+.ph{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.ph img{width:84px;height:84px;object-fit:cover;border-radius:6px;cursor:zoom-in;background:var(--soft)}
+.clist .ph img{width:56px;height:56px}
+.pv{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.pv span{position:relative}
+.pv img{width:56px;height:56px;object-fit:cover;border-radius:6px}
+.pv button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:10px;border:0;background:#15181c;color:#fff;font-size:12px;cursor:pointer;padding:0}
+.cf .phb{padding:8px 9px;display:grid;place-items:center;cursor:pointer}
+.cf .phb svg,.cm svg.cam{width:18px;height:18px}
+#lb{position:fixed;inset:0;background:rgba(10,12,14,.92);z-index:50;display:grid;place-items:center;align-content:center;padding:20px;cursor:zoom-out}
+#lb[hidden]{display:none}
+#lb img{max-width:100%;max-height:84vh;border-radius:6px}
+#lb p{color:#fff;margin:10px 0 0;text-align:center;font-size:14px}
+.dc{font-size:11px;font-weight:700;color:#d9483b;white-space:nowrap}
+.dc.ok{color:var(--ok)}
+.hrow{grid-template-columns:16px 22px 54px 1fr auto auto 34px!important}
+.hw{width:14px;height:14px;border-radius:7px;font-size:10px;font-weight:900;color:#fff;display:grid;place-items:center}.hw.r{background:#d9483b}.hw.o{background:#e8890c}
+.sec{margin:18px 6px 4px;font-size:14px}
+#view{position:absolute;top:48px;right:112px;bottom:0;left:0}
+.mbar{position:absolute;top:0;left:0;right:112px;height:48px;display:flex;gap:6px;align-items:center;padding:0 10px;overflow-x:auto;background:var(--panel);border-bottom:1px solid var(--line);z-index:3;scrollbar-width:thin}
+.mbar .lbl{flex-shrink:0;font-weight:800;font-size:13px;white-space:nowrap;margin-right:4px}
+.chip{flex-shrink:0;display:flex;align-items:center;gap:6px;white-space:nowrap;border:1px solid var(--line);background:var(--soft);border-radius:18px;padding:5px 10px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--ink)}
+.chip:hover,.chip.on{border-color:var(--acc)}
+.chip i{font-style:normal;border-radius:9px;padding:0 6px;font-size:11.5px;font-weight:800;color:#fff;line-height:17px}
+.chip i.r{background:#d9483b}.chip i.o{background:#e8890c}.chip i.b{background:#2f6fd6}.chip i.g{background:var(--ok)}
+.wx{position:absolute;top:0;right:0;bottom:0;width:112px;overflow-y:auto;background:var(--panel);border-left:1px solid var(--line);z-index:3;font-size:12px}
+.wx h5{margin:0;padding:8px 8px 4px;font-size:13px;line-height:1.2;position:sticky;top:0;background:var(--panel);z-index:1}
+.wx h5 small{display:block;font-weight:500;color:var(--mute);font-size:11px}
+.wx .wb{margin:2px 8px 6px;padding:3px 6px;font-size:11px}
+.wd{padding:6px 8px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:0 4px;align-items:center}
+.wd.td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.wd .dn{font-weight:700;font-size:12px}
+.wd .dn small{color:var(--mute);font-weight:500}
+.wd svg{width:26px;height:26px;grid-row:span 2}
+.wd .tt{font-variant-numeric:tabular-nums;font-weight:700}
+.wd .tt .mn{color:#2f6fd6;font-weight:600}
+.wd .pr{grid-column:1/-1;color:var(--mute);font-size:11px}
+.wd .fr{grid-column:1/-1;font-size:10.5px;font-weight:700;color:#2f6fd6}
+.wd.ext .pr{color:#2f6fd6}
+.warn{margin:2px 2px 12px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,#d9483b 9%,var(--panel));border:1px solid color-mix(in srgb,#d9483b 40%,transparent)}
+.warn h4{margin:0 0 4px;font-size:14px;color:#c23b2e}
+.warn div{font-size:13px;padding:2px 0}
+.warn div.o{color:#a05a00}
+.warn div.r{color:#c23b2e;font-weight:600}
+.ord{margin:4px 2px 12px;padding:8px 8px 4px;border:1px solid var(--line);border-radius:10px}
+.ord h4{margin:0 4px 6px;font-size:15px}
+.orw{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;padding:6px 4px;border-top:1px solid var(--line)}
+.orw b{font-size:13px}
+.orw small{grid-column:1/-1;color:var(--mute);font-size:11.5px}
+.orw small.r{color:#c23b2e;font-weight:700}.orw small.o{color:#a05a00;font-weight:700}
+.orw select{font-size:13px;padding:4px 6px}
+.tg{display:inline-block;background:#d9483b;color:#fff;border-radius:5px;padding:0 6px;font-size:11px;font-weight:800;margin-left:6px}
+.tg.ok{background:var(--ok)}
+.res{border:1px solid var(--line);background:var(--panel);border-radius:6px;font-size:11.5px;padding:1px 7px;margin-left:6px;cursor:pointer}
+.cf .bk{display:flex;align-items:center;gap:5px;font-size:12px;color:#c23b2e;font-weight:600;margin-top:4px}
+.cfw{display:flex;flex-direction:column}
+.mrow{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;padding:7px 4px;border-top:1px solid var(--line)}
+.mrow a{color:var(--ink);font-weight:700;cursor:pointer;text-decoration:none}
+.mrow small{display:block;color:var(--mute);font-size:11.5px;font-weight:500}
+.mrow .bt{display:flex;gap:4px}.mrow .bt .btn{padding:4px 8px;font-size:12px}
+.mp-h{margin:14px 4px 2px;font-size:13px;color:var(--mute)}
+.stf{display:grid;grid-template-columns:1fr 70px 60px;gap:6px;margin:8px 0}
+.stf input{font:inherit;font-size:15px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--panel);color:var(--ink);min-width:0}
+.stf .w{grid-column:1/3}
+.chat .thr{margin-left:0}
+@media(max-width:820px){#view{top:112px;right:0}.mbar{right:0}.wx{top:48px;left:0;right:0;bottom:auto;width:auto;height:64px;display:flex;overflow-x:auto;overflow-y:hidden;border-left:0;border-bottom:1px solid var(--line)}.wx h5{position:static;min-width:86px;border-right:1px solid var(--line)}.wd{border-top:0;border-right:1px solid var(--line);min-width:78px;padding:4px 6px}.wd .pr,.wd .fr{display:none}.hud{top:120px}.banner{top:120px}#mp{left:0;right:0;top:auto;bottom:0;width:auto;max-height:100%;border-radius:14px 14px 0 0;position:fixed;height:48%}}
+.note textarea{width:100%;min-height:60px;resize:vertical;font-size:15px}
+.hud{position:absolute;left:14px;top:62px;display:flex;gap:6px;flex-wrap:wrap;z-index:2;max-width:calc(100% - 400px)}
+.hud .btn{background:color-mix(in srgb,var(--panel) 90%,transparent);backdrop-filter:blur(6px);font-size:13px;padding:7px 10px}
+.hud .btn[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.prev{position:absolute;left:14px;bottom:14px;right:14px;z-index:2;display:flex;align-items:center;gap:12px;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(6px);border-radius:12px;padding:10px 14px;max-width:640px}
+.prev label{font-weight:700;font-size:13px;white-space:nowrap}
+.prev input{flex:1;accent-color:var(--acc)}
+.prev output{font-size:13px;min-width:0;flex:1.3;color:var(--mute)}
+.banner{position:absolute;left:50%;top:62px;transform:translateX(-50%);background:var(--acc);color:#fff;border-radius:20px;padding:6px 14px;font-weight:700;font-size:13px;z-index:3;white-space:nowrap}
+.banner[hidden]{display:none}
+#tip{position:absolute;pointer-events:none;background:#15181c;color:#fff;border-radius:7px;padding:5px 8px;font-size:12px;z-index:5;white-space:nowrap}
+#tip[hidden]{display:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;background:#e4e9e6;z-index:6;color:#15181c;font-weight:700}
+.demo{margin-top:8px;font-size:12.5px;background:#fff3e8;color:#8a3d06;border-radius:8px;padding:6px 9px}
+.demo button{border:0;background:none;color:#c25412;font-weight:700;text-decoration:underline;cursor:pointer;padding:0;font-size:12.5px}
+.status{font-size:12px;color:var(--mute);padding:8px 18px;border-top:1px solid var(--line)}
+@media(max-width:820px){
+#app{grid-template-columns:1fr;grid-template-rows:52% 48%}
+#stage{grid-row:1}
+#side{grid-row:2;border-right:0;border-top:1px solid var(--line);padding-right:env(safe-area-inset-right,0px)}
+.hd{padding:10px 16px 8px}.hd h1{font-size:22px}.tot{margin-top:6px}.tot b{font-size:28px}.hd .sub{display:none}
+#card{left:0;right:0;top:auto;bottom:0;width:auto;max-height:100%;border-radius:14px 14px 0 0;position:fixed;height:48%}
+.hud{max-width:calc(100% - 28px)}
+.prev{bottom:10px;left:10px;right:10px;padding:8px 10px}.prev output{display:none}
+}
+</style>
+
+<div id="app">
+ <aside id="side">
+  <div class="hd">
+   <h1>Bičiulių parkas</h1>
+   <div class="sub">Dobrovolė · statybų eiga · <span id="nh">63</span> namai</div><div class="demo">DEMO versija · pakeitimai saugomi tik šioje naršyklėje · <button type="button" onclick="if(window.__demoReset)__demoReset()">Atstatyti pradinius duomenis</button></div>
+   <div class="tot"><b id="totp">0%</b><span id="totd">atlikta etapų 0 iš 0</span></div>
+   <div class="segbar" id="seg"></div>
+  </div>
+  <div class="tabs" role="tablist">
+   <button role="tab" aria-selected="true" data-t="houses">Namai</button>
+   <button role="tab" aria-selected="false" data-t="stages">Etapai</button>
+   <button role="tab" aria-selected="false" data-t="chat">Pokalbis</button>
+   <button role="tab" aria-selected="false" data-t="comments">Pastabos</button>
+   <button role="tab" aria-selected="false" data-t="log">Žurnalas</button>
+  </div>
+  <div class="pane" id="pane"></div>
+  <div class="bulk" id="bulk" hidden>
+   <div class="r"><b id="bn">0 pažymėti</b><button class="btn" id="bclr" style="margin-left:auto">Atžymėti</button></div>
+   <div class="r"><select id="bst" aria-label="Etapas"></select><input type="date" id="bdt" aria-label="Data"></div>
+   <div class="r"><button class="btn pri" id="bdo">Pažymėti atliktu</button><button class="btn" id="bun">Nuimti žymą</button></div>
+   <div class="r" id="bdocs" hidden><select id="bdk" aria-label="Dokumento rūšis"></select><label class="btn">Įkelti dokumentą visiems<input type="file" id="bdf" hidden accept="application/pdf,image/*"></label></div>
+  </div>
+  <div class="status" id="status">Jungiamasi prie bendros duomenų bazės…</div>
+ </aside>
+ <main id="stage">
+  <div id="view"></div>
+  <div class="mbar" id="mbar"><span class="lbl">Užsakymai ir trukdžiai</span></div>
+  <aside class="wx" id="wx"><h5>Orai<small>Dobrovolė · yr.no</small></h5><div class="empty" style="padding:8px">Prognozė dar neįkelta.</div></aside>
+  <div id="load">Kraunamas 3D kvartalas…</div>
+  <div class="hud">
+   <button class="btn" id="fitAll">Visas kvartalas</button>
+   <button class="btn" id="tglLab" aria-pressed="true">Numeriai</button>
+   <button class="btn" id="tglCol" aria-pressed="false">Spalvos pagal eigą</button>
+  </div>
+  <div class="banner" id="banner" hidden></div>
+  <div class="prev">
+   <label for="pv">Peržiūra</label>
+   <input type="range" id="pv" min="0" max="16" value="0" step="1">
+   <output id="pvo">Rodoma tikra eiga. Slinkite, kad pamatytumėte etapus.</output>
+  </div>
+  <section id="card" hidden></section>
+  <section id="mp" hidden></section>
+  <div id="tip" hidden></div>
+ </main>
+ <div id="lb" hidden><img alt="Nuotrauka"><p></p></div>
+<main hidden>
+ </main>
+</div>
+
+<script>window.__DEMO_SEED={"houses": {"R81": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}, "per": {"d": "2026-11-30", "by": "u_vad"}}, "ord": {}, "t": 0}, "R83": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}, "per": {"d": "2026-11-30", "by": "u_vad"}}, "ord": {}, "t": 0}, "R85": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}, "per": {"d": "2026-11-30", "by": "u_vad"}}, "ord": {}, "t": 0}, "R87": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}, "per": {"d": "2026-11-30", "by": "u_vad"}}, "ord": {}, "t": 0}, "R89": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}}, "ord": {}, "t": 0}, "R71": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}, "per": {"d": "2026-11-30", "by": "u_vad"}}, "ord": {}, "t": 0}, "R73": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}, "per": {"d": "2026-11-30", "by": "u_vad"}}, "ord": {}, "t": 0}, "R75": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}}, "ord": {}, "t": 0}, "R77": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}}, "ord": {}, "t": 0}, "R79": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}}, "ord": {}, "t": 0}, "R51": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}, "per": {"d": "2026-11-30", "by": "u_vad"}}, "ord": {}, "t": 0}, "R53": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}, "per": {"d": "2026-11-30", "by": "u_vad"}}, "ord": {}, "t": 0}, "R55": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}, "per": {"d": "2026-11-30", "by": "u_vad"}}, "ord": {}, "t": 0}, "R57": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}}, "ord": {}, "t": 0}, "R59": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}}, "ord": {}, "t": 0}, "R61": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}, "per": {"d": "2026-11-30", "by": "u_vad"}}, "ord": {}, "t": 0}, "R63": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}, "apl": {"d": "2026-11-24", "by": "u_vad"}}, "ord": {}, "t": 0}, "R65": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}}, "ord": {}, "t": 0}, "R67": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}}, "ord": {}, "t": 0}, "R69": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}}, "ord": {}, "t": 0}, "R41": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}}, "ord": {}, "t": 0}, "R43": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}}, "ord": {}, "t": 0}, "R45": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}}, "ord": {}, "t": 0}, "R47": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R49": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R33": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}}, "ord": {}, "t": 0}, "R35": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R37": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R39": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "dang": {"s": "u", "d": "2026-12-02", "by": "u_tiek"}}, "t": 0}, "R25": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "dang": {"s": "u", "d": "2026-12-02", "by": "u_tiek"}}, "t": 0}, "R27": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "dang": {"s": "u", "d": "2026-12-02", "by": "u_tiek"}}, "t": 0}, "R29": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "sant": {"s": "a", "d": "2026-11-25", "by": "u_tiek"}}, "t": 0}, "R31": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "sant": {"s": "a", "d": "2026-11-25", "by": "u_tiek"}}, "t": 0}, "R17": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "sant": {"s": "a", "d": "2026-11-25", "by": "u_tiek"}}, "t": 0}, "R19": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "kark": {"s": "u", "d": "2026-12-01", "by": "u_tiek"}}, "t": 0}, "R21": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "kark": {"s": "u", "d": "2026-12-01", "by": "u_tiek"}}, "t": 0}, "R23": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "kark": {"s": "u", "d": "2026-12-01", "by": "u_tiek"}}, "t": 0}, "R5": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R7": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R9": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}}, "ord": {"lang": {"s": "u", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R11": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}}, "ord": {"lang": {"s": "u", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R13": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}}, "ord": {"lang": {"s": "u", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R15": {"stages": {}, "ord": {}, "t": 0}, "S2": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}, "vid": {"d": "2026-11-18", "by": "u_vad"}}, "ord": {}, "t": 0}, "S4": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}}, "ord": {}, "t": 0}, "S6": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}, "fas": {"d": "2026-11-12", "by": "u_vad"}}, "ord": {}, "t": 0}, "S8": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}}, "ord": {}, "t": 0}, "S7": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}, "lan": {"d": "2026-11-06", "by": "u_vad"}}, "ord": {}, "t": 0}, "S9": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "S11": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}, "std": {"d": "2026-10-31", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "S13": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}, "stk": {"d": "2026-10-25", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "dang": {"s": "u", "d": "2026-12-02", "by": "u_tiek"}}, "t": 0}, "R16": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "sant": {"s": "a", "d": "2026-11-25", "by": "u_tiek"}}, "t": 0}, "R18": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}, "sie": {"d": "2026-10-19", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "sant": {"s": "a", "d": "2026-11-25", "by": "u_tiek"}}, "t": 0}, "R20": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R22": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "kark": {"s": "u", "d": "2026-12-01", "by": "u_tiek"}}, "t": 0}, "R24": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}, "bet": {"d": "2026-10-13", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}, "kark": {"s": "u", "d": "2026-12-01", "by": "u_tiek"}}, "t": 0}, "R26": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R28": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}, "kan": {"d": "2026-09-13", "by": "u_vad"}, "ivd": {"d": "2026-09-19", "by": "u_vad"}, "eps": {"d": "2026-09-25", "by": "u_vad"}, "arm": {"d": "2026-10-01", "by": "u_vad"}, "gri": {"d": "2026-10-07", "by": "u_vad"}}, "ord": {"lang": {"s": "a", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R6": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}}, "ord": {"lang": {"s": "u", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R8": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}, "zem": {"d": "2026-09-07", "by": "u_vad"}}, "ord": {"lang": {"s": "u", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R10": {"stages": {"nuz": {"d": "2026-09-01", "by": "u_vad"}}, "ord": {"lang": {"s": "u", "d": "2026-10-20", "by": "u_tiek"}}, "t": 0}, "R12": {"stages": {}, "ord": {}, "t": 0}, "R14": {"stages": {}, "ord": {}, "t": 0}}, "comments": {"c1": {"h": "R8", "s": "zem", "text": "Turime įšalą, stoja žemės darbai.", "by": "u_vad", "t": 1796900000000}, "c2": {"h": "R6", "s": "zem", "text": "Turime įšalą. Stoja žemės darbai.", "by": "u_vad", "t": 1796899940000}, "c3": {"h": "R29", "s": "sie", "text": "Vėluoja betono tiekimas, sienas liesime pirmadienį.", "by": "u_vad", "t": 1796899100000}, "c4": {"h": "R33", "s": "kan", "text": "Kanalizacija sumontuota ir patikrinta, galima pilti smėlį.", "by": "u_vad", "t": 1796810000000}, "c5": {"h": "_P", "s": "_", "text": "Kitą savaitę šalnos iki -5°, betonavimą planuojame tik su priedais.", "by": "u_dir", "t": 1796896000000}, "c6": {"h": "_P", "s": "_", "text": "Langų tiekėjas patvirtino E akligatvio pristatymą sausio 8 d.", "by": "u_tiek", "t": 1796898000000}}, "stock": {"s1": {"name": "Armatūra Ø12", "qty": "1,2", "unit": "t", "where": "Ryto g. 41 sklypas", "by": "u_tiek", "t": 1796895000000}, "s2": {"name": "EPS100 plokštės", "qty": "18", "unit": "m³", "where": "Sandėlis", "by": "u_tiek", "t": 1796894000000}}, "meta": {"weather": {"days": [{"d": "2026-12-10", "sym": "lightsnow", "mm": 1.7, "tx": -0.9, "tn": -1.7, "w": 6.7}, {"d": "2026-12-11", "tx": 0.3, "tn": -0.5, "pp": 100, "ph": 40, "pf": 64, "mm": 13.4, "sym": "snow", "w": 4.2}, {"d": "2026-12-12", "tx": 0, "tn": -1.1, "pp": 95, "ph": 10, "pf": 100, "mm": 5.2, "sym": "lightsnow", "w": 3.2}, {"d": "2026-12-13", "tx": -0.8, "tn": -2.6, "pp": 70, "ph": 5, "pf": 100, "mm": 1.9, "sym": "cloudy", "w": 2.8}, {"d": "2026-12-14", "tx": -2.1, "tn": -4.2, "pp": 65, "ph": 0, "pf": 100, "mm": 2.2, "sym": "cloudy", "w": 2.7}, {"d": "2026-12-15", "tx": -2.9, "tn": -5.1, "pp": 45, "ph": 0, "pf": 100, "mm": 0, "sym": "cloudy", "w": 2.8}, {"d": "2026-12-16", "tx": 2, "tn": -3.7, "pp": 55, "ph": 0, "pf": 86, "mm": 3.3, "sym": "cloudy", "w": 3.9}, {"d": "2026-12-17", "tx": 2, "tn": 1.2, "pp": 60, "ph": 10, "pf": 36, "mm": 3.9, "sym": "lightsleet", "w": 4.5}, {"d": "2026-12-18", "tx": 2.1, "tn": 1.1, "pp": 55, "ph": 10, "pf": 26, "mm": 0, "sym": "cloudy", "w": 4.6}, {"d": "2026-12-19", "tx": 2.7, "tn": 1.1, "pp": 60, "ph": 10, "pf": 22, "mm": 3.7, "sym": "cloudy", "w": 4.7}, {"d": "2026-12-20", "tx": 2.2, "tn": 1, "pp": 50, "ph": 5, "pf": 26, "mm": null, "sym": null, "w": null}, {"d": "2026-12-21", "tx": 1, "tn": 0.2, "pp": 45, "ph": 10, "pf": 44, "mm": null, "sym": null, "w": null}, {"d": "2026-12-22", "tx": 0.7, "tn": 0, "pp": 40, "ph": 5, "pf": 58, "mm": null, "sym": null, "w": null}, {"d": "2026-12-23", "tx": 0.6, "tn": -0.7, "pp": 40, "ph": 5, "pf": 66, "mm": null, "sym": null, "w": null}, {"d": "2026-12-24", "tx": 0.2, "tn": -0.9, "pp": 40, "ph": 0, "pf": 78, "mm": null, "sym": null, "w": null}, {"d": "2026-12-25", "tx": 1.3, "tn": 0.2, "pp": 35, "ph": 0, "pf": 46, "mm": null, "sym": null, "w": null}, {"d": "2026-12-26", "tx": 1.5, "tn": -0.1, "pp": 40, "ph": 0, "pf": 55, "mm": null, "sym": null, "w": null}, {"d": "2026-12-27", "tx": 1.4, "tn": -0.1, "pp": 35, "ph": 5, "pf": 51, "mm": null, "sym": null, "w": null}, {"d": "2026-12-28", "tx": 1.2, "tn": -0.2, "pp": 30, "ph": 5, "pf": 57, "mm": null, "sym": null, "w": null}, {"d": "2026-12-29", "tx": 1.4, "tn": -0.1, "pp": 40, "ph": 0, "pf": 52, "mm": null, "sym": null, "w": null}, {"d": "2026-12-30", "tx": 1.9, "tn": 0, "pp": 30, "ph": 5, "pf": 51, "mm": null, "sym": null, "w": null}, {"d": "2026-12-31", "tx": 1.5, "tn": 0, "pp": 40, "ph": 5, "pf": 50, "mm": null, "sym": null, "w": null}], "upd": "2026-12-10T14:28:36+00:00", "src": "yr.no"}}, "docs": {}, "log": {}};window.__DEMO_NAMES={"demo": "Jūs (demo)", "u_vad": "Darbų vadovas", "u_tiek": "Tiekimas", "u_dir": "Direktorius"};</script>
+<script>(function(){
+var KEY='bildum-demo-v1',S=null;
+try{S=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
+if(!S)S=JSON.parse(JSON.stringify(window.__DEMO_SEED));
+var full=false;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){if(!full){full=true;var st=document.getElementById('status');if(st)st.textContent='Naršyklės atmintis pilna – dalis pakeitimų neišsaugota.';}}}
+var L=new Set();function notify(){setTimeout(function(){L.forEach(function(f){f();});},0);}
+function col(p){return S[p]||(S[p]={});}
+function cp(d){return d==null?d:JSON.parse(JSON.stringify(d));}
+function snap(id,d){return {id:id,exists:!!d,data:function(){return d?cp(d):undefined;},metadata:{fromCache:false,hasPendingWrites:false}};}
+function merge(a,b){var o=Object.assign({},a);for(var k in b){var v=b[k];if(v&&typeof v=='object'&&!Array.isArray(v)&&o[k]&&typeof o[k]=='object'&&!Array.isArray(o[k]))o[k]=merge(o[k],v);else o[k]=v;}return o;}
+function split(p){var i=p.lastIndexOf('/');return [p.slice(0,i),p.slice(i+1)];}
+function docRef(path){var x=split(path),c=x[0],id=x[1];return {id:id,path:path,
+ get:async function(){return snap(id,col(c)[id]);},
+ set:async function(d){col(c)[id]=cp(d);save();notify();},
+ update:async function(d){if(!col(c)[id])throw {code:'invalid_argument'};col(c)[id]=merge(col(c)[id],cp(d));save();notify();},
+ delete:async function(){delete col(c)[id];save();notify();},
+ onSnapshot:function(next){var f=function(){next(snap(id,col(c)[id]));};L.add(f);setTimeout(f,0);return function(){L.delete(f);};},
+ collection:function(p){return query(path+'/'+p,null,null);}};}
+function query(c,ord,lim){var q={
+ orderBy:function(f,dir){return query(c,[f,dir||'asc'],lim);},limit:function(n){return query(c,ord,n);},where:function(){return query(c,ord,lim);},
+ _docs:function(){var a=Object.keys(col(c)).map(function(id){return {id:id,d:col(c)[id]};});if(ord)a.sort(function(x,y){var u=x.d[ord[0]],v=y.d[ord[0]];return (u<v?-1:u>v?1:0)*(ord[1]=='desc'?-1:1);});if(lim)a=a.slice(0,lim);return a.map(function(x){return snap(x.id,x.d);});},
+ _s:function(){var docs=q._docs();return {docs:docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false,hasPendingWrites:false},docChanges:function(){return [];}};},
+ get:async function(){return q._s();},
+ onSnapshot:function(next){var f=function(){next(q._s());};L.add(f);setTimeout(f,0);return function(){L.delete(f);};},
+ add:async function(d){var id=Math.random().toString(36).slice(2,12)+Date.now().toString(36);col(c)[id]=cp(d);save();notify();return docRef(c+'/'+id);},
+ doc:function(id){return docRef(c+'/'+(id||Math.random().toString(36).slice(2,14)));}};return q;}
+var db={doc:docRef,collection:function(c){return query(c,null,null);}};
+var NM=window.__DEMO_NAMES||{};
+var user={id:async function(){return 'demo';},me:async function(){return {id:'demo',name:NM.demo};},profiles:async function(ids){var o={};ids.forEach(function(i){o[i]={id:i,name:NM[i]||'Kolega'};});return o;},isOwner:async function(){return true;},canEdit:async function(){return true;},can:async function(){return true;},search:async function(){return [];}};
+var BL={};window.__blob=function(id){return BL[id]||'';};
+var idb=null;
+var ready=new Promise(function(r){try{var q=indexedDB.open('bildum-demo',1);q.onupgradeneeded=function(){q.result.createObjectStore('b');};q.onsuccess=function(){idb=q.result;var t=idb.transaction('b').objectStore('b').openCursor();t.onsuccess=function(e){var cu=e.target.result;if(cu){BL[cu.key]=URL.createObjectURL(cu.value);cu.continue();}else r();};t.onerror=function(){r();};};q.onerror=function(){r();};}catch(e){r();}});
+function rid(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),function(b){return b.toString(16).padStart(2,'0');}).join('');}
+var assets={upload:async function(blob,o){await ready;if(!idb)throw {code:'capability_disabled'};if(blob.size>32*1024*1024)throw {code:'too_large'};var id=rid();await new Promise(function(res,rej){var t=idb.transaction('b','readwrite');t.objectStore('b').put(blob,id);t.oncomplete=res;t.onerror=function(){rej({code:'quota_or_state'});};});BL[id]=URL.createObjectURL(blob);return {id:id,url:BL[id],sizeBytes:blob.size,contentType:(o&&o.type)||blob.type};},
+ delete:async function(id){await ready;if(idb)idb.transaction('b','readwrite').objectStore('b').delete(id);delete BL[id];return {deleted:true};},
+ list:async function(){return {assets:[],usage:{files:0,bytes:0,maxFiles:0,maxBytes:0}};}};
+window.claude={use:async function(n){if(n=='db')return db;if(n=='user')return user;if(n=='assets'){await ready;return idb?assets:null;}return null;}};
+window.__demoReset=function(){try{localStorage.removeItem(KEY);}catch(e){}try{indexedDB.deleteDatabase('bildum-demo');}catch(e){}setTimeout(function(){location.reload();},200);};
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+/* ---------- STAGES ---------- */
+const ST=[
+ ['nuz','Geodezinis nužymėjimas','kuoliukai, virvės'],
+ ['zem','Žemės darbai','iškasa, smėlio pagrindas'],
+ ['kan','Kanalizacija','oranžiniai vamzdžiai'],
+ ['ivd','Vandentiekio ir elektros įvadai','mėlynas vamzdis, kabelis'],
+ ['eps','Putplastis','EPS plokštės, L elementai'],
+ ['arm','Armatūra','tinklas'],
+ ['gri','Grindinis šildymas','kontūrai, kolektorius'],
+ ['bet','Pamatų betonavimas','plokštė'],
+ ['sie','Sienos','monolitinis betonas'],
+ ['stk','Stogo konstrukcija','santvaros'],
+ ['std','Stogo danga','skardinė danga'],
+ ['lan','Langai ir durys',''],
+ ['fas','Fasado apdaila','skalūnas, klinkeris, termomediena'],
+ ['vid','Vidaus darbai','inžinerija, apdaila'],
+ ['apl','Aplinkotvarka','veja, gyvatvorės, privažiavimas'],
+ ['per','Perduota pirkėjui','']
+];
+const SI={};ST.forEach((s,i)=>SI[s[0]]=i);
+const NS=ST.length;
+
+/* ---------- UNITS (iš lapinonamai.lt/biciuliu-parkas) ---------- */
+const UNITS_TXT=`S-11 144 L;S-7 159 L;S-9 159 L;S-13 144 L;R-83 200 L;R-85 177 L;R-87 177 L;R-89 177 L;R5-M 74 L;R5-D 94 L;R7-D 111 L;R6-M 74 L;R6-D 94 L;R8-M 74 L;R8-D 111 L;R10-M 74 L;R10-D 94 L;R12-MK 74 L;R12-MD 74 L;R14-MK 74 L;R14-MD 74 L;S-8 159 P;51-M 74 P;51-D 94 P;53-M 74 P;53-D 95 P;55-M 74 P;55-D 95 P;57-M 74 P;57-D 101 P;59-M 74 P;59-D 101 P;61-M 74 P;61-D 111 P;63-M 74 P;63-D 111 P;65-M 74 P;65-D 95 P;67-M 74 P;67-D 95 P;69-M 74 P;69-D 94 P;33-M 74 P;33-D 94 P;35-M 74 P;35-D 94 P;37-M 74 P;37-D 111 P;39-M 74 P;39-D 111 P;41-M 73 P;41-D 105 P;43-M 73 P;43-D 105 P;45-M 73 P;45-D 105 P;47-M 73 P;47-D 105 P;49-M 73 P;49-D 105 P;17-M 73 P;17-D 94 P;19-M 73 P;19-D 94 P;21-M 73 P;21-D 94 P;23-M 73 P;23-D 105 P;25-M 74 P;25-D 111 P;27-M 74 P;27-D 94 P;29-M 74 P;29-D 94 P;31-M 74 P;31-D 94 P;S-2 144 P;S-4 144 P;S-6 159 P;16-MK 73 P;16-MD 73 P;18-MK 73 P;18-MD 73 P;20-M 73 P;20-D 94 P;22-M 73 P;22-D 111 P;24-M 74 P;24-D 105 P;26-M 74 P;26-D 94 P;28-M 74 P;28-D 94 P;71-M 74 P;71-D 94 P;73-M 74 P;73-D 94 P;75-M 74 P;75-D 94 P;77-M 74 P;77-D 105 P;79-M 74 P;79-D 111 P;R-81 200 P;R7-M 74 P;R9-M 74 P;R9-D 111 P;R11-M 74 P;R11-D 94 P;R13-M 74 P;R13-D 94 P;R15-M 74 P;R15-D 94 P`;
+const UNITS={};
+UNITS_TXT.split(';').forEach(s=>{const [c,a,st]=s.split(' ');let k;
+ if(c.startsWith('S-'))k='S'+c.slice(2);else if(c.startsWith('R-'))k='R'+c.slice(2);else if(c[0]=='R')k='R'+c.slice(1).split('-')[0];else k='R'+c.split('-')[0];
+ (UNITS[k]=UNITS[k]||[]).push({c,a:+a,sold:st=='P'});});
+
+/* ---------- NAMŲ KONTŪRAI IŠ PROJEKTŲ (m, fasadas ties z=0) ---------- */
+const FP={"R59":{"r":[[-2.29,-13.26,10.53,-4.48],[-9.72,-10.27,-1.69,0.0]],"p":[[-1.69,-4.48],[10.53,-4.48],[10.53,-13.26],[-2.29,-13.26],[-2.29,-10.27],[-9.72,-10.27],[-9.72,0.0],[-1.69,0.0],[-1.69,-4.48]],"u":2,"pw":[-1.94,-13.26,0.0],"A":192,"src":"Pastatai.pdf","ua":[74.0,101.0]},"R61":{"r":[[-10.29,-13.27,2.51,-3.62],[1.91,-10.27,9.95,0.0]],"p":[[1.91,-3.62],[1.91,0.0],[9.95,0.0],[9.95,-10.27],[2.51,-10.27],[2.51,-13.27],[-10.29,-13.27],[-10.29,-3.62],[1.91,-3.62]],"u":2,"pw":[-1.91,-13.27,-3.62],"A":202,"src":"Pastatai.pdf","ua":[74.0,111.0]},"R57":{"r":[[-2.28,-8.8,10.53,0.0],[-9.73,-13.28,-1.69,-3.01]],"p":[[-2.28,-3.01],[-2.28,0.0],[10.53,0.0],[10.53,-8.8],[-1.69,-8.8],[-1.69,-13.28],[-9.73,-13.28],[-9.73,-3.01],[-2.28,-3.01]],"u":2,"pw":[-1.93,-13.28,0.0],"A":192,"src":"Pastatai.pdf","ua":[74.0,101.0]},"R63":{"r":[[-10.29,-9.66,2.52,0.0],[1.92,-13.28,9.95,-3.01]],"p":[[2.52,-3.01],[9.95,-3.01],[9.95,-13.28],[1.92,-13.28],[1.92,-9.66],[-10.29,-9.66],[-10.29,0.0],[2.52,0.0],[2.52,-3.01]],"u":2,"pw":[-1.92,-9.66,0.0],"A":202,"src":"Pastatai.pdf","ua":[74.0,111.0]},"R55":{"r":[[-8.91,-9.45,9.66,-4.52],[-1.6,-12.46,9.66,-4.52],[-8.91,-9.45,-1.6,0.0]],"p":[[9.66,-12.46],[-1.6,-12.46],[-1.6,-9.45],[-8.91,-9.45],[-8.91,0.0],[-1.6,0.0],[-1.6,-4.52],[9.66,-4.52],[9.66,-12.46]],"u":2,"pw":[-1.56,-12.46,-4.52],"A":158,"src":"Pastatai.pdf","ua":[74.0,95.0]},"R65":{"r":[[-10.1,-13.31,1.9,-4.48],[1.27,-10.3,9.34,0.0]],"p":[[1.27,-4.48],[1.27,0.0],[9.34,0.0],[9.34,-10.3],[1.9,-10.3],[1.9,-13.31],[-10.1,-13.31],[-10.1,-4.48],[1.27,-4.48]],"u":2,"pw":[-0.91,-13.31,-4.48],"A":185,"src":"Pastatai.pdf","ua":[74.0,95.0]},"R67":{"r":[[-10.09,-8.83,1.9,0.0],[1.27,-13.31,9.33,-3.0]],"p":[[1.9,-3.0],[9.33,-3.0],[9.33,-13.31],[1.27,-13.31],[1.27,-8.83],[-10.09,-8.83],[-10.09,0.0],[1.9,0.0],[1.9,-3.0]],"u":2,"pw":[-0.9,-8.83,0.0],"A":185,"src":"Pastatai.pdf","ua":[74.0,95.0]},"R51":{"r":[[-1.87,-13.29,10.07,-4.48],[-9.3,-10.28,-1.27,0.0]],"p":[[-1.27,-4.48],[10.07,-4.48],[10.07,-13.29],[-1.87,-13.29],[-1.87,-10.28],[-9.3,-10.28],[-9.3,0.0],[-1.27,0.0],[-1.27,-4.48]],"u":2,"pw":[-1.51,-13.29,0.0],"A":184,"src":"Pastatai.pdf","ua":[74.0,94.0]},"R69":{"r":[[-10.08,-13.27,1.87,-4.48],[1.28,-10.27,9.32,0.0]],"p":[[9.32,0.0],[9.32,-10.27],[1.87,-10.27],[1.87,-13.27],[-10.08,-13.27],[-10.08,-4.48],[1.28,-4.48],[1.28,0.0],[9.32,0.0]],"u":2,"pw":[-0.85,-13.27,-4.48],"A":184,"src":"Pastatai.pdf","ua":[74.0,94.0]},"R53":{"r":[[-9.66,-9.41,8.92,-4.5],[-9.66,-12.45,1.59,-4.5],[1.59,-9.41,8.92,0.0]],"p":[[1.59,-9.41],[1.59,-12.45],[-9.66,-12.45],[-9.66,-4.5],[1.59,-4.5],[1.59,0.0],[8.92,0.0],[8.92,-9.41],[1.59,-9.41]],"u":2,"pw":[-0.93,-12.45,-4.5],"A":158,"src":"Pastatai.pdf","ua":[74.0,95.0]},"R81":{"r":[[-10.57,-16.67,7.15,-7.22],[0.74,-17.61,9.12,-12.72],[-0.46,-16.67,7.15,0.0]],"p":[[0.74,-16.67],[-10.57,-16.67],[-10.57,-7.22],[-0.46,-7.22],[-0.46,0.0],[7.15,0.0],[7.15,-12.72],[9.12,-12.72],[9.12,-17.61],[0.74,-17.61],[0.74,-16.67]],"u":1,"pw":null,"A":238,"src":"Vertikalinis_2026_04_03_PATVIRTINTAS.pdf","ua":[200.0]},"R83":{"r":[[-10.57,-16.67,7.15,-7.22],[0.74,-17.61,9.12,-12.72],[-0.46,-16.67,7.15,0.0]],"p":[[0.74,-16.67],[-10.57,-16.67],[-10.57,-7.22],[-0.46,-7.22],[-0.46,0.0],[7.15,0.0],[7.15,-12.72],[9.12,-12.72],[9.12,-17.61],[0.74,-17.61],[0.74,-16.67]],"u":1,"pw":null,"A":238,"src":"Vertikalinis_2026_04_03_PATVIRTINTAS.pdf","ua":[200.0]},"R75":{"r":[[-10.65,-9.38,2.04,0.0],[1.26,-14.08,9.84,-3.15]],"p":[[1.26,-9.38],[-10.65,-9.38],[-10.65,0.0],[2.04,0.0],[2.04,-3.15],[9.84,-3.15],[9.84,-14.08],[1.26,-14.08],[1.26,-9.38]],"u":2,"pw":[-0.88,-9.38,0.0],"A":208,"src":"Vertikalinis_2026_04_03_PATVIRTINTAS.pdf","ua":[74.0,94.0]},"R85":{"r":[[-9.45,-16.63,6.02,-7.89],[-0.02,-17.56,8.35,-12.67],[-1.6,-16.63,6.02,0.0]],"p":[[-0.02,-16.63],[-9.45,-16.63],[-9.45,-7.89],[-1.6,-7.89],[-1.6,0.0],[6.02,0.0],[6.02,-12.67],[8.35,-12.67],[8.35,-17.56],[-0.02,-17.56],[-0.02,-16.63]],"u":1,"pw":null,"A":212,"src":"Vertikalinis_2026_04_03_PATVIRTINTAS.pdf","ua":[177.0]},"R73":{"r":[[-10.65,-14.08,2.04,-4.7],[1.26,-10.93,9.84,0.0]],"p":[[2.04,-10.93],[2.04,-14.08],[-10.65,-14.08],[-10.65,-4.7],[1.26,-4.7],[1.26,0.0],[9.84,0.0],[9.84,-10.93],[2.04,-10.93]],"u":2,"pw":[-0.88,-14.08,-4.7],"A":208,"src":"Vertikalinis_2026_04_03_PATVIRTINTAS.pdf","ua":[74.0,94.0]},"R87":{"r":[[-6.02,-9.67,9.45,-0.93],[-8.35,-4.88,0.03,0.0],[-6.02,-17.56,1.6,-0.93]],"p":[[0.03,-0.93],[9.45,-0.93],[9.45,-9.67],[1.6,-9.67],[1.6,-17.56],[-6.02,-17.56],[-6.02,-4.88],[-8.35,-4.88],[-8.35,0.0],[0.03,0.0],[0.03,-0.93]],"u":1,"pw":null,"A":212,"src":"Vertikalinis_2026_04_03_PATVIRTINTAS.pdf","ua":[177.0]},"R71":{"r":[[-2.05,-14.08,10.65,-4.7],[-9.84,-10.93,-1.26,0.0]],"p":[[-1.26,-4.7],[10.65,-4.7],[10.65,-14.08],[-2.05,-14.08],[-2.05,-10.93],[-9.84,-10.93],[-9.84,0.0],[-1.26,0.0],[-1.26,-4.7]],"u":2,"pw":[-1.59,-14.08,0.0],"A":208,"src":"Vertikalinis_2026_04_03_PATVIRTINTAS.pdf","ua":[74.0,94.0]},"R89":{"r":[[-9.45,-16.63,6.02,-7.89],[-0.03,-17.57,8.35,-12.68],[-1.6,-16.63,6.02,0.0]],"p":[[-0.03,-16.63],[-9.45,-16.63],[-9.45,-7.89],[-1.6,-7.89],[-1.6,0.0],[6.02,0.0],[6.02,-12.68],[8.35,-12.68],[8.35,-17.57],[-0.03,-17.57],[-0.03,-16.63]],"u":1,"pw":null,"A":212,"src":"Vertikalinis_2026_04_03_PATVIRTINTAS.pdf","ua":[177.0]},"R7":{"r":[[-10.79,-10.27,2.8,0.0],[2.01,-13.92,10.43,-3.15]],"p":[[2.01,-13.92],[2.01,-10.27],[-10.79,-10.27],[-10.79,0.0],[2.8,0.0],[2.8,-3.15],[10.43,-3.15],[10.43,-13.92],[2.01,-13.92]],"u":2,"pw":[-2.04,-10.27,0.0],"A":225,"src":"E vertikalinis_2026-09-15.pdf","ua":[111.0,74.0]},"R9":{"r":[[-2.8,-10.27,10.79,0.0],[-10.43,-13.91,-2.01,-3.15]],"p":[[-2.01,-10.27],[-2.01,-13.91],[-10.43,-13.91],[-10.43,-3.15],[-2.8,-3.15],[-2.8,0.0],[10.79,0.0],[10.79,-10.27],[-2.01,-10.27]],"u":2,"pw":[-2.25,-13.91,0.0],"A":225,"src":"E vertikalinis_2026-09-15.pdf","ua":[74.0,111.0]},"R5":{"r":[[-1.97,-9.18,10.56,0.0],[-9.76,-13.91,-1.38,-2.99]],"p":[[-1.97,-2.99],[-1.97,0.0],[10.56,0.0],[10.56,-9.18],[-1.38,-9.18],[-1.38,-13.91],[-9.76,-13.91],[-9.76,-2.99],[-1.97,-2.99]],"u":2,"pw":[-1.66,-13.91,0.0],"A":203,"src":"E vertikalinis_2026-09-15.pdf","ua":[74.0,94.0]},"R11":{"r":[[-10.57,-9.22,1.93,0.0],[1.18,-13.92,9.76,-3.2]],"p":[[1.18,-9.22],[-10.57,-9.22],[-10.57,0.0],[1.93,0.0],[1.93,-3.2],[9.76,-3.2],[9.76,-13.92],[1.18,-13.92],[1.18,-9.22]],"u":2,"pw":[-0.89,-9.22,0.0],"A":203,"src":"E vertikalinis_2026-09-15.pdf","ua":[74.0,94.0]},"R13":{"r":[[-1.97,-9.22,10.57,0.0],[-9.76,-13.91,-1.18,-2.99]],"p":[[-1.18,-9.22],[-1.18,-13.91],[-9.76,-13.91],[-9.76,-2.99],[-1.97,-2.99],[-1.97,0.0],[10.57,0.0],[10.57,-9.22],[-1.18,-9.22]],"u":2,"pw":[-1.61,-13.91,0.0],"A":204,"src":"E vertikalinis_2026-09-15.pdf","ua":[74.0,94.0]},"R15":{"r":[[-1.93,-13.92,10.57,-4.7],[-9.76,-10.72,-1.18,0.0]],"p":[[-1.93,-10.72],[-9.76,-10.72],[-9.76,0.0],[-1.18,0.0],[-1.18,-4.7],[10.57,-4.7],[10.57,-13.92],[-1.93,-13.92],[-1.93,-10.72]],"u":2,"pw":[-1.55,-13.92,0.0],"A":203,"src":"E vertikalinis_2026-09-15.pdf","ua":[74.0,94.0]},"R10":{"r":[[-2.0,-9.54,10.65,0.0],[-9.84,-14.08,-1.26,-3.19]],"p":[[-1.26,-14.08],[-9.84,-14.08],[-9.84,-3.19],[-2.0,-3.19],[-2.0,0.0],[10.65,0.0],[10.65,-9.54],[-1.26,-9.54],[-1.26,-14.08]],"u":2,"pw":[-1.51,-14.08,0.0],"A":209,"src":"H vertikalinis_2026-09-15.pdf","ua":[74.0,94.0]},"R6":{"r":[[-2.2,-9.54,10.65,0.0],[-9.84,-14.08,-1.26,-3.15]],"p":[[-2.2,-3.15],[-2.2,0.0],[10.65,0.0],[10.65,-9.54],[-1.26,-9.54],[-1.26,-14.08],[-9.84,-14.08],[-9.84,-3.15],[-2.2,-3.15]],"u":2,"pw":[-1.55,-14.08,0.0],"A":210,"src":"H vertikalinis_2026-09-15.pdf","ua":[74.0,94.0]},"R8":{"r":[[-2.8,-13.92,10.79,-3.65],[-10.43,-10.77,-2.01,0.0]],"p":[[-2.8,-13.92],[-2.8,-10.77],[-10.43,-10.77],[-10.43,0.0],[-2.01,0.0],[-2.01,-3.65],[10.79,-3.65],[10.79,-13.92],[-2.8,-13.92]],"u":2,"pw":[-2.25,-13.92,0.0],"A":225,"src":"H vertikalinis_2026-09-15.pdf","ua":[74.0,111.0]},"R14":{"r":[[0.03,-10.33,7.91,0.0],[-7.91,-13.53,0.03,-3.19]],"p":[[3.52,0.0],[7.91,0.0],[7.91,-10.33],[0.03,-10.33],[0.03,-13.53],[-7.91,-13.53],[-7.91,-3.19],[0.03,-3.19],[0.03,0.0],[3.52,0.0]],"u":2,"pw":[-0.0,-13.53,-3.19],"A":164,"src":"H vertikalinis_2026-09-15.pdf","ua":[74.0,74.0]},"R12":{"r":[[-7.89,-10.34,7.88,-3.2],[-7.89,-10.34,0.01,0.0],[0.01,-13.56,7.88,-3.2]],"p":[[7.88,-13.56],[0.01,-13.56],[0.01,-10.34],[-7.89,-10.34],[-7.89,0.0],[0.01,0.0],[0.01,-3.2],[7.88,-3.2],[7.88,-13.56]],"u":2,"pw":[0.0,-13.56,0.0],"A":163,"src":"H vertikalinis_2026-09-15.pdf","ua":[74.0,74.0]},"S13":{"r":[[-9.7,-12.9,9.7,0.0]],"p":[[-9.7,0.0],[9.7,0.0],[9.7,-12.9],[-9.7,-12.9],[-9.7,0.0]],"u":1,"pw":null,"A":250,"src":"2-SP-BP-F akl.bendras vertikalinis planas.pdf","ua":[144.0]},"S11":{"r":[[-9.7,-12.88,9.7,0.0]],"p":[[-9.7,0.0],[9.7,0.0],[9.7,-12.88],[-9.7,-12.88],[-9.7,0.0]],"u":1,"pw":null,"A":250,"src":"2-SP-BP-F akl.bendras vertikalinis planas.pdf","ua":[144.0]},"S9":{"r":[[-8.75,-12.9,8.75,0.0]],"p":[[10.65,0.0],[8.75,-12.9],[-10.65,-12.9],[-8.75,0.0],[10.65,0.0]],"u":1,"pw":null,"A":250,"src":"2-SP-BP-F akl.bendras vertikalinis planas.pdf","ua":[159.0]},"S7":{"r":[[-8.75,-12.9,8.76,0.0]],"p":[[8.76,-12.9],[-10.65,-12.9],[-8.75,0.0],[10.64,0.0],[8.76,-12.9]],"u":1,"pw":null,"A":250,"src":"2-SP-BP-F akl.bendras vertikalinis planas.pdf","ua":[159.0]},"S2":{"r":[[-8.78,-12.88,8.76,0.0]],"p":[[-10.63,-12.88],[-8.78,0.0],[10.65,0.0],[8.76,-12.88],[-10.63,-12.88]],"u":1,"pw":null,"A":250,"src":"2-SP-BP-F akl.bendras vertikalinis planas.pdf","ua":[144.0]},"S8":{"r":[[-9.7,-12.88,9.7,0.0]],"p":[[-9.7,-12.88],[-9.7,0.0],[9.7,0.0],[9.7,-12.88],[-9.7,-12.88]],"u":1,"pw":null,"A":250,"src":"2-SP-BP-F akl.bendras vertikalinis planas.pdf","ua":[159.0]},"S6":{"r":[[-9.75,-12.91,9.68,0.0]],"p":[[-9.75,-11.79],[-9.75,0.0],[9.68,0.0],[9.68,-12.91],[-9.75,-12.91],[-9.75,-11.79]],"u":1,"pw":null,"A":251,"src":"2-SP-BP-F akl.bendras vertikalinis planas.pdf","ua":[159.0]},"S4":{"r":[[-8.75,-12.91,8.73,0.0]],"p":[[-10.61,-12.91],[-8.75,0.0],[10.64,0.0],[8.73,-12.91],[-10.61,-12.91]],"u":1,"pw":null,"A":250,"src":"2-SP-BP-F akl.bendras vertikalinis planas.pdf","ua":[144.0]},"R16":{"r":[[-9.0,-7.82,7.77,0.0],[1.59,-10.62,7.77,0.0]],"p":[[-9.0,0.0],[7.77,0.0],[7.77,-10.62],[1.59,-10.62],[1.59,-7.82],[-9.0,-7.82],[-9.0,0.0]],"u":2,"pw":[0.49,-7.82,0.0],"A":148,"src":"Ryto 16-28.pdf","ua":[73.0,73.0]},"R18":{"r":[[-7.79,-7.81,9.02,0.0],[-7.79,-10.59,-1.6,0.0]],"p":[[9.02,-7.81],[-1.6,-7.81],[-1.6,-10.59],[-7.79,-10.59],[-7.79,0.0],[9.02,0.0],[9.02,-7.81]],"u":2,"pw":[-0.49,-7.81,0.0],"A":148,"src":"Ryto 16-28.pdf","ua":[73.0,73.0]},"R22":{"r":[[-9.13,-8.6,9.43,-2.82],[-2.06,-8.6,9.43,0.0],[-9.13,-11.99,-2.06,-2.82]],"p":[[-9.13,-2.82],[-2.06,-2.82],[-2.06,0.0],[9.43,0.0],[9.43,-8.6],[-2.06,-8.6],[-2.06,-11.99],[-9.13,-11.99],[-9.13,-2.82]],"u":2,"pw":[-2.05,-8.6,0.0],"A":164,"src":"Ryto 16-28.pdf","ua":[73.0,111.0]},"R24":{"r":[[-9.24,-7.85,8.51,-2.86],[-9.24,-7.85,1.44,0.0],[1.44,-12.15,8.51,-2.86]],"p":[[8.51,-12.15],[1.44,-12.15],[1.44,-7.85],[-9.24,-7.85],[-9.24,0.0],[1.44,0.0],[1.44,-2.86],[8.51,-2.86],[8.51,-12.15]],"u":2,"pw":[-1.37,-7.85,0.0],"A":150,"src":"Ryto 16-28.pdf","ua":[74.0,105.0]},"R26":{"r":[[-0.01,-12.09,7.08,-2.84],[-7.08,-9.28,-0.01,0.0]],"p":[[4.36,-12.09],[-0.01,-12.09],[-0.01,-9.28],[-7.08,-9.28],[-7.08,0.0],[-0.01,0.0],[-0.01,-2.84],[7.08,-2.84],[7.08,-12.09],[4.36,-12.09]],"u":2,"pw":[-0.85,-9.28,0.0],"A":131,"src":"Ryto 16-28.pdf","ua":[74.0,94.0]},"R28":{"r":[[-7.06,-9.29,7.07,-2.85],[-7.06,-12.14,0.03,-2.85],[0.03,-9.29,7.07,0.0]],"p":[[7.07,-9.29],[0.03,-9.29],[0.03,-12.14],[-7.06,-12.14],[-7.06,-2.85],[0.03,-2.85],[0.03,0.0],[7.07,0.0],[7.07,-9.29]],"u":2,"pw":[-0.84,-12.14,-2.85],"A":131,"src":"Ryto 16-28.pdf","ua":[74.0,94.0]},"R77":{"r":[[-10.65,-9.38,2.04,0.0],[1.26,-14.08,9.84,-3.15]],"p":[[1.26,-9.38],[-10.65,-9.38],[-10.65,0.0],[2.04,0.0],[2.04,-3.15],[9.84,-3.15],[9.84,-14.08],[1.26,-14.08],[1.26,-9.38]],"u":2,"pw":[-1.48,-9.38,0.0],"A":208,"src":"pagal 75 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[74.0,105.0]},"R79":{"r":[[-10.65,-9.38,2.04,0.0],[1.26,-14.08,9.84,-3.15]],"p":[[1.26,-9.38],[-10.65,-9.38],[-10.65,0.0],[2.04,0.0],[2.04,-3.15],[9.84,-3.15],[9.84,-14.08],[1.26,-14.08],[1.26,-9.38]],"u":2,"pw":[-1.78,-9.38,0.0],"A":208,"src":"pagal 75 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[74.0,111.0]},"R20":{"r":[[-9.24,-7.85,8.51,-2.86],[-9.24,-7.85,1.44,0.0],[1.44,-12.15,8.51,-2.86]],"p":[[8.51,-12.15],[1.44,-12.15],[1.44,-7.85],[-9.24,-7.85],[-9.24,0.0],[1.44,0.0],[1.44,-2.86],[8.51,-2.86],[8.51,-12.15]],"u":2,"pw":[-0.91,-7.85,0.0],"A":150,"src":"pagal 24 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[73.0,94.0]},"R33":{"r":[[-8.91,-9.45,9.66,-4.52],[-1.6,-12.46,9.66,-4.52],[-8.91,-9.45,-1.6,0.0]],"p":[[9.66,-12.46],[-1.6,-12.46],[-1.6,-9.45],[-8.91,-9.45],[-8.91,0.0],[-1.6,0.0],[-1.6,-4.52],[9.66,-4.52],[9.66,-12.46]],"u":2,"pw":[-1.51,-12.46,-4.52],"A":158,"src":"pagal 55 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[74.0,94.0]},"R35":{"r":[[-10.1,-13.31,1.9,-4.48],[1.27,-10.3,9.34,0.0]],"p":[[1.27,-4.48],[1.27,0.0],[9.34,0.0],[9.34,-10.3],[1.9,-10.3],[1.9,-13.31],[-10.1,-13.31],[-10.1,-4.48],[1.27,-4.48]],"u":2,"pw":[-0.85,-13.31,-4.48],"A":185,"src":"pagal 65 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[74.0,94.0]},"R37":{"r":[[-10.29,-13.27,2.51,-3.62],[1.91,-10.27,9.95,0.0]],"p":[[1.91,-3.62],[1.91,0.0],[9.95,0.0],[9.95,-10.27],[2.51,-10.27],[2.51,-13.27],[-10.29,-13.27],[-10.29,-3.62],[1.91,-3.62]],"u":2,"pw":[-1.91,-13.27,-3.62],"A":202,"src":"pagal 61 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[74.0,111.0]},"R39":{"r":[[-10.29,-9.66,2.52,0.0],[1.92,-13.28,9.95,-3.01]],"p":[[2.52,-3.01],[9.95,-3.01],[9.95,-13.28],[1.92,-13.28],[1.92,-9.66],[-10.29,-9.66],[-10.29,0.0],[2.52,0.0],[2.52,-3.01]],"u":2,"pw":[-1.92,-9.66,0.0],"A":202,"src":"pagal 63 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[74.0,111.0]},"R41":{"r":[[-9.24,-7.85,8.51,-2.86],[-9.24,-7.85,1.44,0.0],[1.44,-12.15,8.51,-2.86]],"p":[[8.51,-12.15],[1.44,-12.15],[1.44,-7.85],[-9.24,-7.85],[-9.24,0.0],[1.44,0.0],[1.44,-2.86],[8.51,-2.86],[8.51,-12.15]],"u":2,"pw":[-1.43,-7.85,0.0],"A":150,"src":"pagal 24 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[73.0,105.0]},"R43":{"r":[[-9.24,-7.85,8.51,-2.86],[-9.24,-7.85,1.44,0.0],[1.44,-12.15,8.51,-2.86]],"p":[[8.51,-12.15],[1.44,-12.15],[1.44,-7.85],[-9.24,-7.85],[-9.24,0.0],[1.44,0.0],[1.44,-2.86],[8.51,-2.86],[8.51,-12.15]],"u":2,"pw":[-1.43,-7.85,0.0],"A":150,"src":"pagal 24 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[73.0,105.0]},"R45":{"r":[[-9.24,-7.85,8.51,-2.86],[-9.24,-7.85,1.44,0.0],[1.44,-12.15,8.51,-2.86]],"p":[[8.51,-12.15],[1.44,-12.15],[1.44,-7.85],[-9.24,-7.85],[-9.24,0.0],[1.44,0.0],[1.44,-2.86],[8.51,-2.86],[8.51,-12.15]],"u":2,"pw":[-1.43,-7.85,0.0],"A":150,"src":"pagal 24 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[73.0,105.0]},"R47":{"r":[[-9.24,-7.85,8.51,-2.86],[-9.24,-7.85,1.44,0.0],[1.44,-12.15,8.51,-2.86]],"p":[[8.51,-12.15],[1.44,-12.15],[1.44,-7.85],[-9.24,-7.85],[-9.24,0.0],[1.44,0.0],[1.44,-2.86],[8.51,-2.86],[8.51,-12.15]],"u":2,"pw":[-1.43,-7.85,0.0],"A":150,"src":"pagal 24 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[73.0,105.0]},"R49":{"r":[[-9.24,-7.85,8.51,-2.86],[-9.24,-7.85,1.44,0.0],[1.44,-12.15,8.51,-2.86]],"p":[[8.51,-12.15],[1.44,-12.15],[1.44,-7.85],[-9.24,-7.85],[-9.24,0.0],[1.44,0.0],[1.44,-2.86],[8.51,-2.86],[8.51,-12.15]],"u":2,"pw":[-1.43,-7.85,0.0],"A":150,"src":"pagal 24 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[73.0,105.0]},"R17":{"r":[[-0.01,-12.09,7.08,-2.84],[-7.08,-9.28,-0.01,0.0]],"p":[[4.36,-12.09],[-0.01,-12.09],[-0.01,-9.28],[-7.08,-9.28],[-7.08,0.0],[-0.01,0.0],[-0.01,-2.84],[7.08,-2.84],[7.08,-12.09],[4.36,-12.09]],"u":2,"pw":[-0.9,-9.28,0.0],"A":131,"src":"pagal 26 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[73.0,94.0]},"R19":{"r":[[-0.01,-12.09,7.08,-2.84],[-7.08,-9.28,-0.01,0.0]],"p":[[4.36,-12.09],[-0.01,-12.09],[-0.01,-9.28],[-7.08,-9.28],[-7.08,0.0],[-0.01,0.0],[-0.01,-2.84],[7.08,-2.84],[7.08,-12.09],[4.36,-12.09]],"u":2,"pw":[-0.9,-9.28,0.0],"A":131,"src":"pagal 26 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[73.0,94.0]},"R21":{"r":[[-0.01,-12.09,7.08,-2.84],[-7.08,-9.28,-0.01,0.0]],"p":[[4.36,-12.09],[-0.01,-12.09],[-0.01,-9.28],[-7.08,-9.28],[-7.08,0.0],[-0.01,0.0],[-0.01,-2.84],[7.08,-2.84],[7.08,-12.09],[4.36,-12.09]],"u":2,"pw":[-0.9,-9.28,0.0],"A":131,"src":"pagal 26 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[73.0,94.0]},"R23":{"r":[[-9.24,-7.85,8.51,-2.86],[-9.24,-7.85,1.44,0.0],[1.44,-12.15,8.51,-2.86]],"p":[[8.51,-12.15],[1.44,-12.15],[1.44,-7.85],[-9.24,-7.85],[-9.24,0.0],[1.44,0.0],[1.44,-2.86],[8.51,-2.86],[8.51,-12.15]],"u":2,"pw":[-1.43,-7.85,0.0],"A":150,"src":"pagal 24 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[73.0,105.0]},"R25":{"r":[[-10.29,-13.27,2.51,-3.62],[1.91,-10.27,9.95,0.0]],"p":[[1.91,-3.62],[1.91,0.0],[9.95,0.0],[9.95,-10.27],[2.51,-10.27],[2.51,-13.27],[-10.29,-13.27],[-10.29,-3.62],[1.91,-3.62]],"u":2,"pw":[-1.91,-13.27,-3.62],"A":202,"src":"pagal 61 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[74.0,111.0]},"R27":{"r":[[-10.08,-13.27,1.87,-4.48],[1.28,-10.27,9.32,0.0]],"p":[[9.32,0.0],[9.32,-10.27],[1.87,-10.27],[1.87,-13.27],[-10.08,-13.27],[-10.08,-4.48],[1.28,-4.48],[1.28,0.0],[9.32,0.0]],"u":2,"pw":[-0.85,-13.27,-4.48],"A":184,"src":"pagal 69 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[74.0,94.0]},"R29":{"r":[[-10.08,-13.27,1.87,-4.48],[1.28,-10.27,9.32,0.0]],"p":[[9.32,0.0],[9.32,-10.27],[1.87,-10.27],[1.87,-13.27],[-10.08,-13.27],[-10.08,-4.48],[1.28,-4.48],[1.28,0.0],[9.32,0.0]],"u":2,"pw":[-0.85,-13.27,-4.48],"A":184,"src":"pagal 69 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[74.0,94.0]},"R31":{"r":[[-10.08,-13.27,1.87,-4.48],[1.28,-10.27,9.32,0.0]],"p":[[9.32,0.0],[9.32,-10.27],[1.87,-10.27],[1.87,-13.27],[-10.08,-13.27],[-10.08,-4.48],[1.28,-4.48],[1.28,0.0],[9.32,0.0]],"u":2,"pw":[-0.85,-13.27,-4.48],"A":184,"src":"pagal 69 (to paties tipo) \u2013 atskiro br\u0117\u017einio nerasta","ua":[74.0,94.0]}};
+/* ---------- LAYOUT (pagal vizualizaciją) ---------- */
+const BIG=[
+ {st:'Ryto g. 71–89',a:{t:'lux',d:46,it:['R81','R83','R85','R87','R89']},b:{t:'dupD',d:34,it:['R71','R73','R75','R77','R79']}},
+ {st:'Ryto g. 51–69',a:{t:'dupM',d:32,it:['R51','R53','R55','R57','R59']},b:{t:'dupM',d:32,it:['R61','R63','R65','R67','R69']},circ:1},
+ {st:'Ryto g. 33–49',a:{t:'red',d:34,it:['R41','R43','R45','R47','R49']},b:{t:'cross',d:36,it:['R33','R35','R37','R39']},circ:1},
+ {st:'Ryto g. 17–31',a:{t:'cross',d:36,it:['R25','R27','R29','R31']},b:{t:'red',d:36,it:['R17','R19','R21','R23']}},
+ {st:'Ryto g. 5–15',a:{t:'cross',d:36,it:['R5','R7','R9','R11']},b:{t:'cross',d:36,it:['@wood','@wood','R13','R15']}}
+];
+const SMALL=[
+ {st:'Saulėtekio g.',a:{t:'long',d:34,it:['S2','S4','S6','S8']},b:{t:'long',d:34,it:['S7','S9','S11','S13']}},
+ {st:'Ryto g. 16–28',a:{t:'red',d:36,it:['@play','R16','R18','R20']},b:{t:'cross',d:36,it:['R22','R24','R26','R28']},circ:1},
+ {st:'Ryto g. 6–14',a:{t:'cross',d:36,it:['R6','R8','R10','R12']},b:{t:'cross',d:36,it:['@play','@padel','@padel','R14']}}
+];
+const W=150,X0=9,STW=8,Z0=14;
+const HOUSES=[],EXTRAS=[],STREETS=[],GROUPS=[];
+function layBlock(rows,dir,z){
+ rows.forEach(p=>{
+  const g={name:p.st,ids:[]};GROUPS.push(g);
+  [['a',p.a],['b',p.b]].forEach(([w,r],ri)=>{
+   const n=r.it.length,pw=W/n;
+   r.it.forEach((id,i)=>{
+    const cx=dir*(X0+pw*(i+.5)),cz=z+r.d/2;
+    const o={cx,cz,pw,pd:r.d,rot:ri==0?0:Math.PI};
+    if(id[0]=='@')EXTRAS.push({k:id.slice(1),...o});
+    else{const h={id,t:r.t,...o,grp:p.st,num:+id.slice(1),addr:(id[0]=='S'?'Saulėtekio g. ':'Ryto g. ')+id.slice(1)};HOUSES.push(h);g.ids.push(id);}
+   });
+   z+=r.d;
+   if(ri==0){STREETS.push({z:z+STW/2,dir,len:W+(dir<0?150:0),circ:p.circ,name:p.st});z+=STW;}
+  });
+ });
+ return z;
+}
+const zEnd=layBlock(BIG,1,Z0);
+const zSmall=zEnd-SMALL.reduce((s,p)=>s+p.a.d+p.b.d+STW,0);
+layBlock(SMALL,-1,zSmall);
+const HM={};HOUSES.forEach(h=>HM[h.id]=h);
+GROUPS.forEach(g=>g.ids.sort((a,b)=>HM[a].num-HM[b].num||a.localeCompare(b)));
+
+/* ---------- STATE ---------- */
+let DATA={};     // id -> {stages:{sid:{d,by}}, note}
+let PREVIEW=0;   // 0 = real
+let SEL=null;const MULTI=new Set();
+let colorMode=false,filterStage=-1;
+let COMM=[],CIDX={},HCNT={};
+const DK=[['sut','Sutartis'],['gra','Darbų grafikas'],['lei','Statybos leidimas'],['arc','Architektės patvirtinti brėžiniai'],['kon','Konstruktoriaus patvirtintas darbo projektas'],['akt','Statybos darbų aktai']];
+let DOCS=[],DIDX={},DCNT={},filterDoc=null,assetsApi=null;const PEND={};
+/* medžiagų užsakymai pagal darbų seką (pamatų medžiagos nesekamos) */
+const MO=[
+ {k:'lang',n:'Langai ir lauko durys',trig:'nuz',need:'lan',lead:'8–10 sav.',why:'užsakyti, kai pradedamas namas'},
+ {k:'kark',n:'Armatūros karkasai mūro darbams',trig:'bet',need:'sie',lead:'1–2 sav.',why:'užsakyti, kai išlieti pamatai'},
+ {k:'sant',n:'Stogo santvaros',trig:'bet',need:'stk',lead:'3–4 sav.',why:'užsakyti, kai išlieti pamatai'},
+ {k:'dang',n:'Stogo danga',trig:'sie',need:'std',lead:'2–3 sav.',why:'užsakyti, kai pastatytos sienos'},
+ {k:'fasm',n:'Fasado apdailos medžiagos',trig:'stk',need:'fas',lead:'3–4 sav.',why:'užsakyti, kai sumontuotos santvaros'},
+ {k:'aplm',n:'Aplinkotvarkos medžiagos',trig:'fas',need:'apl',lead:'1–2 sav.',why:'užsakyti, kai baigiamas fasadas'}];
+const KW=/(įšal|isal|stoja|stoj[aąu]|sustoj|sustabd|neina|negalim|neįmanom|vėluo|veluo|trukd|problem|gedim|defekt|nepristat|neatvež|neatvez|laukiam|nėra medžiag|truksta|trūksta)/i;
+let BLK={},STOCK=[],WX=null,PANEL=null,mcpApi=null;
+const isBlk=c=>c.h!='_P'&&(c.block||KW.test(c.text||''));
+function warns(id){const W=[];const o=(DATA[id]&&DATA[id].ord)||{};
+ MO.forEach(m=>{const ni=SI[m.need],ti=SI[m.trig];if(realDone(id,ni))return;const st=o[m.k]&&o[m.k].s;if(st=='a')return;
+  if(realDone(id,ni-1))W.push({l:'r',t:(st=='u'?'Dar neatvežta: ':'Neužsakyta: ')+m.n+' – reikia jau dabar'});
+  else if(realDone(id,ti)&&!st)W.push({l:'o',t:'Užsakyti: '+m.n+' (laukti '+m.lead+')'});});
+ (BLK[id]||[]).forEach(c=>W.push({l:'r',t:'Trukdis – '+stLabel(c.s)+': '+(c.text||'').slice(0,90),c}));
+ return W;}
+function ordState(id,m){const o=(DATA[id]&&DATA[id].ord||{})[m.k];if(realDone(id,SI[m.need]))return 'done';if(o&&o.s=='a')return 'a';if(o&&o.s=='u')return 'u';if(realDone(id,SI[m.need]-1))return 'late';if(realDone(id,SI[m.trig]))return 'need';return 'wait';}
+const CAM='<svg class="cam" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h3l1.5-2h5L14 6h3a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="10" cy="11" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';const OPEN=new Set(['_']);
+const BUB='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
+const fmtT=t=>{const d=new Date(t);return d.toLocaleDateString('lt-LT')+' '+d.toLocaleTimeString('lt-LT',{hour:'2-digit',minute:'2-digit'});};
+const stLabel=s=>s=='_'?'Bendras':(ST[SI[s]]?ST[SI[s]][1]:s);
+const done=(id,i)=>{if(PREVIEW)return i<PREVIEW;const s=DATA[id]&&DATA[id].stages;return !!(s&&s[ST[i][0]]);};
+const realDone=(id,i)=>{const s=DATA[id]&&DATA[id].stages;return !!(s&&s[ST[i][0]]);};
+const cnt=id=>{let c=0;for(let i=0;i<NS;i++)if(realDone(id,i))c++;return c;};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+
+/* ---------- THREE ---------- */
+const $=s=>document.querySelector(s),$0=$;
+const stage=document.getElementById('stage');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.9;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const view=document.getElementById('view');view.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xe4e9e6);
+const cam=new THREE.OrthographicCamera(-100,100,100,-100,1,3000);
+const ctl=new THREE.OrbitControls(cam,renderer.domElement);
+ctl.enableRotate=false;ctl.enableDamping=false;ctl.screenSpacePanning=true;ctl.minZoom=.9;ctl.maxZoom=9;ctl.zoomSpeed=1.2;
+ctl.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};ctl.touches={ONE:THREE.TOUCH.PAN,TWO:THREE.TOUCH.DOLLY_PAN};
+scene.add(new THREE.HemisphereLight(0xe8f0f6,0x6f7a5c,.75));
+const SUNDIR=new THREE.Vector3(.55,.78,-.3).normalize();
+const sun=new THREE.DirectionalLight(0xfff3e2,1.7);
+sun.castShadow=true;const SM=Math.min(4096,renderer.capabilities.maxTextureSize);sun.shadow.mapSize.set(SM,SM);
+sun.shadow.bias=-0.0003;sun.shadow.normalBias=.12;
+scene.add(sun,sun.target);
+renderer.shadowMap.autoUpdate=false;
+let raf=0,anim=null;const req=()=>{if(!raf)raf=requestAnimationFrame(frame);};
+const dirty=()=>{renderer.shadowMap.needsUpdate=true;req();};
+
+/* canvas textures */
+function ctex(w,h,draw,rep,srgb=true){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');draw(g,w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1/rep,1/rep);if(srgb)t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t;}
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const noise2=(g,w,h,v,n)=>{for(let i=0;i<n;i++){const a=rnd();g.fillStyle=`rgba(${a<.5?0:255},${a<.5?0:255},${a<.5?0:255},${v*rnd()})`;g.fillRect(rnd()*w,rnd()*h,1,1);}};
+const noise=(g,w,h,base,v,n)=>{g.fillStyle=base;g.fillRect(0,0,w,h);for(let i=0;i<n;i++){const a=rnd();g.fillStyle=`rgba(${a<.5?0:255},${a<.5?0:255},${a<.5?0:255},${v*rnd()})`;g.fillRect(rnd()*w,rnd()*h,1+rnd()*2,1+rnd()*2);}};
+const blobs=(g,w,h,n,r0,r1,cols)=>{for(let i=0;i<n;i++){g.fillStyle=cols[Math.floor(rnd()*cols.length)];g.beginPath();g.ellipse(rnd()*w,rnd()*h,r0+rnd()*(r1-r0),r0+rnd()*(r1-r0),rnd()*3,0,7);g.fill();}};
+const TX={
+ meadow:ctex(512,512,(g,w,h)=>{noise(g,w,h,'#5f7a3d',.2,30000);blobs(g,w,h,90,8,40,['rgba(150,150,80,.18)','rgba(60,90,40,.2)','rgba(120,140,70,.2)']);noise2(g,w,h,.12,20000);},22),
+ lawn:ctex(512,512,(g,w,h)=>{g.fillStyle='#41692a';g.fillRect(0,0,w,h);for(let x=0;x<w;x+=170){g.fillStyle='rgba(255,255,200,.045)';g.fillRect(x,0,85,h);}noise2(g,w,h,.16,40000);for(let i=0;i<9000;i++){g.fillStyle=rnd()<.5?'rgba(40,80,20,.25)':'rgba(170,210,110,.18)';g.fillRect(rnd()*w,rnd()*h,1,3);}},6),
+ hedge:ctex(256,256,(g,w,h)=>{g.fillStyle='#22401b';g.fillRect(0,0,w,h);blobs(g,w,h,900,2,6,['#1a3315','#2b4f22','#33592a','#132810','#3c6a2f']);},1.4),
+ leaf:ctex(256,256,(g,w,h)=>{g.fillStyle='#3a5f27';g.fillRect(0,0,w,h);blobs(g,w,h,1200,2,7,['#2c4a1e','#4b7631','#5a8638','#223a17','#6a9444']);},1.6),
+ soil:ctex(256,256,(g,w,h)=>{noise(g,w,h,'#866a4d',.3,12000);blobs(g,w,h,60,3,12,['rgba(60,45,30,.25)','rgba(170,140,100,.2)']);},4),
+ sand:ctex(256,256,(g,w,h)=>{noise(g,w,h,'#d8c08a',.22,14000);},3),
+ asph:ctex(512,512,(g,w,h)=>{noise(g,w,h,'#4e5256',.3,50000);g.strokeStyle='rgba(20,20,20,.25)';for(let i=0;i<6;i++){g.beginPath();let x=rnd()*w,y=rnd()*h;g.moveTo(x,y);for(let k=0;k<6;k++){x+=(rnd()-.5)*60;y+=(rnd()-.5)*60;g.lineTo(x,y);}g.stroke();}},7),
+ walk:ctex(256,256,(g,w,h)=>{noise(g,w,h,'#c3bfb6',.1,9000);g.strokeStyle='rgba(90,85,80,.45)';g.lineWidth=2;for(let x=0;x<=w;x+=64){g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke();g.beginPath();g.moveTo(0,x);g.lineTo(w,x);g.stroke();}},2),
+ pav:ctex(256,256,(g,w,h)=>{g.fillStyle='#8f8a82';g.fillRect(0,0,w,h);for(let y=0;y<h;y+=32)for(let x=-64;x<w;x+=64){const o=(y/32)%2?32:0;const l=58+rnd()*12;g.fillStyle=`hsl(35,5%,${l}%)`;g.fillRect(x+o+1,y+1,62,30);}noise2(g,w,h,.1,8000);},2.4),
+ eps:ctex(256,256,(g,w,h)=>{noise(g,w,h,'#f4f5f2',.08,3000);g.strokeStyle='#c9ccc6';g.lineWidth=2;for(let x=0;x<=w;x+=128)g.strokeRect(x,0,128,64),g.strokeRect(x-64,64,128,64),g.strokeRect(x,128,128,64),g.strokeRect(x-64,192,128,64);},2.4),
+ conc:ctex(256,256,(g,w,h)=>{noise(g,w,h,'#a9aaa6',.12,8000);},3),
+ wall:ctex(256,256,(g,w,h)=>{noise(g,w,h,'#b3b4af',.1,6000);g.fillStyle='rgba(0,0,0,.06)';for(let i=0;i<6;i++)g.fillRect(0,i*43,w,1);g.fillStyle='rgba(0,0,0,.12)';[60,190].forEach(x=>[50,140,220].forEach(y=>{g.beginPath();g.arc(x,y,3,0,7);g.fill();}));},2.7),
+ shale:ctex(512,512,(g,w,h)=>{g.fillStyle='#2a2d31';g.fillRect(0,0,w,h);let y=0;while(y<h){const hh=8+rnd()*16;let x=-rnd()*60;while(x<w){const ww=40+rnd()*110;const l=20+rnd()*14;g.fillStyle=`hsl(210,6%,${l}%)`;g.fillRect(x,y,ww-3,hh-3);g.fillStyle='rgba(255,255,255,.05)';g.fillRect(x,y,ww-3,2);x+=ww;}y+=hh;}},1.8),
+ brick:ctex(512,512,(g,w,h)=>{g.fillStyle='#7d766e';g.fillRect(0,0,w,h);for(let y=0;y<h;y+=18)for(let x=-60;x<w;x+=58){const o=(y/18)%2?29:0;g.fillStyle=`hsl(${8+rnd()*10},${40+rnd()*18}%,${24+rnd()*12}%)`;g.fillRect(x+o,y,56,15);g.fillStyle='rgba(0,0,0,.12)';g.fillRect(x+o,y+12,56,3);}noise2(g,w,h,.08,15000);},1.5),
+ wood:ctex(512,512,(g,w,h)=>{for(let x=0;x<w;x+=20){g.fillStyle=`hsl(${26+rnd()*6},${38+rnd()*14}%,${36+rnd()*12}%)`;g.fillRect(x,0,19,h);g.fillStyle='rgba(40,20,5,.55)';g.fillRect(x+19,0,1,h);}for(let i=0;i<900;i++){g.fillStyle='rgba(80,45,15,.14)';g.fillRect(rnd()*w,rnd()*h,1,10+rnd()*50);}},2.6),
+ roof:ctex(256,256,(g,w,h)=>{g.fillStyle='#2b2f33';g.fillRect(0,0,w,h);for(let x=0;x<w;x+=52){g.fillStyle='#41464c';g.fillRect(x,0,4,h);g.fillStyle='#1d2023';g.fillRect(x+4,0,3,h);}noise2(g,w,h,.06,4000);},2.6),
+ rebar:ctex(256,256,(g,w,h)=>{g.clearRect(0,0,w,h);g.strokeStyle='#5a3d2b';g.lineWidth=3;for(let x=8;x<w;x+=32){g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke();g.beginPath();g.moveTo(0,x);g.lineTo(w,x);g.stroke();}},1.2),
+ heat:ctex(256,256,(g,w,h)=>{g.clearRect(0,0,w,h);g.strokeStyle='#e0412b';g.lineWidth=5;g.lineCap='round';for(let y=16;y<h;y+=64){g.beginPath();g.moveTo(0,y);g.lineTo(w-16,y);g.arc(w-16,y+16,16,-Math.PI/2,Math.PI/2);g.lineTo(16,y+32);g.arc(16,y+48,16,-Math.PI/2,Math.PI/2,true);g.stroke();}},2.4),
+ needle:ctex(256,256,(g,w,h)=>{g.fillStyle='#808080';g.fillRect(0,0,w,h);blobs(g,w,h,1500,1.5,5,['#5a5a5a','#a8a8a8','#3c3c3c','#c8c8c8']);},2.2,false)
+};
+const AOT=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.filter='blur(14px)';g.fillStyle='#000';g.fillRect(30,30,68,68);const t=new THREE.CanvasTexture(c);return t;})();
+const M=(o)=>{const m=new THREE.MeshStandardMaterial(Object.assign({roughness:.9,metalness:0,envMapIntensity:.6},o));if(o.color!==undefined)m.color.convertSRGBToLinear();if(o.emissive!==undefined)m.emissive.convertSRGBToLinear();return m;};
+const MAT={
+ stake:M({color:0xc9a26b}),string:M({color:0xe23b2e,emissive:0x400000}),spray:M({color:0xff6a00,emissive:0x552200}),
+ soil:M({map:TX.soil,bumpMap:TX.soil,bumpScale:.02}),sand:M({map:TX.sand}),pile:M({color:0x7a5f45}),
+ pipeO:M({color:0xf26b1d,roughness:.5}),pipeB:M({color:0x2f6fd6,roughness:.5}),pipeK:M({color:0x222222,roughness:.6}),ebox:M({color:0x9aa0a6}),
+ eps:M({map:TX.eps}),rebar:M({map:TX.rebar,transparent:true,alphaTest:.3,side:THREE.DoubleSide}),heat:M({map:TX.heat,transparent:true,alphaTest:.3,side:THREE.DoubleSide}),manif:M({color:0xb0302a,metalness:.5,roughness:.4}),
+ conc:M({map:TX.conc}),wall:M({map:TX.wall}),open:M({color:0x16181b,roughness:1}),
+ truss:M({color:0xc89b62}),roof:M({map:TX.roof,bumpMap:TX.roof,bumpScale:.03,roughness:.42,metalness:.45}),gutter:M({color:0x2a2d30,metalness:.6,roughness:.35}),
+ frame:M({color:0x26292c,roughness:.45,metalness:.3}),sill:M({color:0x5b5f63,metalness:.5,roughness:.35}),glass:M({color:0x1c262e,roughness:.04,metalness:.92}),glassLit:M({color:0x232a2f,emissive:0x3a2a14,roughness:.05,metalness:.85}),door:M({color:0x1f2226}),
+ shale:M({map:TX.shale,bumpMap:TX.shale,bumpScale:.035,roughness:.75}),brick:M({map:TX.brick,bumpMap:TX.brick,bumpScale:.03}),wood:M({map:TX.wood,bumpMap:TX.wood,bumpScale:.02,roughness:.7}),scaf:M({color:0xb9bdc2,metalness:.6,roughness:.45}),plank:M({color:0xa8834f}),
+ lawn:M({map:TX.lawn,bumpMap:TX.lawn,bumpScale:.03}),hedge:M({map:TX.hedge,bumpMap:TX.hedge,bumpScale:.08,roughness:1}),pav:M({map:TX.pav,bumpMap:TX.pav,bumpScale:.02,roughness:.8}),deck:M({map:TX.wood,roughness:.8}),trunk:M({color:0x5a4130}),leaf:M({map:TX.leaf,bumpMap:TX.leaf,bumpScale:.12,roughness:1}),
+ flag:M({color:0x2e9d57,emissive:0x0a3318}),furn:M({color:0xe9e6df,roughness:.6}),umb:M({color:0xd9d2c0,roughness:.9,side:THREE.DoubleSide}),tramp:M({color:0x15171a,roughness:.7}),plant:M({color:0x3b6b2c,roughness:1}),
+ tire:M({color:0x1a1a1a,roughness:.8}),cglass:M({color:0x151b21,metalness:.9,roughness:.08}),
+ cp0:M({color:0xe9e9e6,metalness:.55,roughness:.32}),cp1:M({color:0x18191b,metalness:.6,roughness:.3}),cp2:M({color:0xa1a6ab,metalness:.75,roughness:.3}),cp3:M({color:0x2c4870,metalness:.6,roughness:.32}),cp4:M({color:0x7e1c1c,metalness:.6,roughness:.32}),cp5:M({color:0x55595e,metalness:.65,roughness:.32}),
+ pole:M({color:0x3f4347,metalness:.6,roughness:.4}),lamp:M({color:0xf4f1e8,emissive:0x4a463c}),
+ ghost:new THREE.MeshStandardMaterial({color:0xf4f6f8,transparent:true,opacity:.42,roughness:.3,depthWrite:false}),
+ asph:M({map:TX.asph,bumpMap:TX.asph,bumpScale:.015,roughness:.95}),walk:M({map:TX.walk,roughness:.9}),curb:M({color:0xcfccc4}),line:M({color:0xf2f2f2}),
+ ao:new THREE.MeshBasicMaterial({map:AOT,transparent:true,opacity:.55,depthWrite:false,color:0x000000})
+};
+const CARP=['cp0','cp1','cp2','cp3','cp4','cp5','cp0','cp2'];
+function car(g,x,z,ry,ci,y0=0){const b=new THREE.Matrix4().makeRotationY(ry).premultiply(new THREE.Matrix4().makeTranslation(x,y0,z));const p=CARP[ci%CARP.length];
+ g.box(p,0,.6,0,1.82,.58,4.45,0,0,b);g.box(p,0,.86,.95,1.78,.12,1.6,-.12,0,b);g.box('cglass',0,1.14,-.25,1.64,.5,2.35,0,0,b);g.box(p,0,1.42,-.35,1.6,.08,1.85,0,0,b);
+ [[-.84,1.42],[.84,1.42],[-.84,-1.38],[.84,-1.38]].forEach(([wx,wz])=>g.prim('tire',UCYL,wx,.34,wz,.68,.24,.68,0,0,Math.PI/2,b));}
+/* geometry builder: merges everything per material */
+const UBOX=new THREE.BoxGeometry(1,1,1).toNonIndexed();
+const UCYL=new THREE.CylinderGeometry(.5,.5,1,10).toNonIndexed();
+const UCONE=new THREE.ConeGeometry(.5,1,8).toNonIndexed();
+const USPH=new THREE.IcosahedronGeometry(.5,1).toNonIndexed();
+const UTRI=(()=>{const s=new THREE.Shape();s.moveTo(-.5,0);s.lineTo(.5,0);s.lineTo(0,1);s.lineTo(-.5,0);const g=new THREE.ExtrudeGeometry(s,{depth:1,bevelEnabled:false});g.translate(0,0,-.5);return g.toNonIndexed();})();
+const UPL=(()=>{const g=new THREE.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);return g.toNonIndexed();})();
+const _m=new THREE.Matrix4(),_n=new THREE.Matrix3(),_v=new THREE.Vector3(),_q=new THREE.Quaternion(),_e=new THREE.Euler(),_p=new THREE.Vector3(),_s=new THREE.Vector3();
+class GB{
+ constructor(){this.k={};}
+ geo(key,G,mat){const P=G.attributes.position.array,N=G.attributes.normal.array;const o=this.k[key]||(this.k[key]={p:[],n:[],u:key=='ao'?[]:null});_n.getNormalMatrix(mat);if(o.u)o.u.push(...G.attributes.uv.array);
+  for(let i=0;i<P.length;i+=3){_v.set(P[i],P[i+1],P[i+2]).applyMatrix4(mat);o.p.push(_v.x,_v.y,_v.z);_v.set(N[i],N[i+1],N[i+2]).applyMatrix3(_n).normalize();o.n.push(_v.x,_v.y,_v.z);}}
+ prim(key,G,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,base){_e.set(rx,ry,rz,'YXZ');_q.setFromEuler(_e);_m.compose(_p.set(x,y,z),_q,_s.set(sx,sy,sz));if(base)_m.premultiply(base);this.geo(key,G,_m);}
+ box(key,x,y,z,w,h,d,rx,ry,base){this.prim(key,UBOX,x,y,z,w,h,d,rx||0,ry||0,0,base);}
+ build(shadow=true){const grp=new THREE.Group();for(const key in this.k){const o=this.k[key];const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(o.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(o.n,3));
+  const uv=new Float32Array(o.p.length/3*2);for(let i=0,j=0;i<o.p.length;i+=3,j+=2){const ax=Math.abs(o.n[i]),ay=Math.abs(o.n[i+1]),az=Math.abs(o.n[i+2]);if(ay>=ax&&ay>=az){uv[j]=o.p[i];uv[j+1]=o.p[i+2];}else if(ax>=az){uv[j]=o.p[i+2];uv[j+1]=o.p[i+1];}else{uv[j]=o.p[i];uv[j+1]=o.p[i+1];}}
+  g.setAttribute('uv',new THREE.BufferAttribute(o.u?new Float32Array(o.u):uv,2));const m=new THREE.Mesh(g,MAT[key]);m.castShadow=shadow&&!['rebar','heat','spray','lawn','soil','pav','string','ao','asph','walk','curb','line'].includes(key);m.receiveShadow=true;m.userData.key=key;grp.add(m);}return grp;}
+}
+
+/* ---------- HOUSE TYPES (namo koordinatės: fasadas į gatvę ties z=0, namas į -z) ---------- */
+const TYPES={
+ dupM:{r:[[-10,-9.5,10,0]],fin:['shale'],gw:'wood'},
+ dupD:{r:[[-10.5,-10,10.5,0]],fin:['shale'],gw:'wood'},
+ red:{r:[[-9,-10.5,9,0]],fin:['brick'],gw:'brick'},
+ cross:{r:[[-11,-8.5,0,0],[0,-12.5,10,-3.5]],fin:['shale','shale'],gw:'wood'},
+ lux:{r:[[-12,-11,5,0],[5,-8,12.5,0]],fin:['shale','wood'],gw:'wood',low:[0,1]},
+ long:{r:[[-13,-9,5,0],[5,-8.5,12,-.5]],fin:['shale','wood'],gw:'wood',low:[0,1]},
+ wood:{r:[[-9,-12,9,0]],fin:['wood'],flat:1}
+};
+const H0=.75,WH=2.9;
+function roofInfo(r){const L=r[2]-r[0],D=r[3]-r[1];const alongX=L>=D;const len=alongX?L:D,span=alongX?D:L;const base=new THREE.Matrix4().makeRotationY(alongX?0:Math.PI/2).premultiply(new THREE.Matrix4().makeTranslation((r[0]+r[2])/2,0,(r[1]+r[3])/2));return {len,span,hr:span*.33,base};}
+
+function buildHouse(h){
+ const T0=TYPES[h.t],fp=FP[h.id];const T=fp?Object.assign({},T0,{r:fp.r,low:null}):T0,R=T.r;const L={};const lay=k=>L[k]||(L[k]=new GB());
+ const minX=Math.min(...R.map(r=>r[0])),maxX=Math.max(...R.map(r=>r[2])),minZ=Math.min(...R.map(r=>r[1]));
+ const wh=i=>(T.low&&T.low[i]==1)?2.6:WH;
+ const inOther=(x,z,i)=>R.some((r,j)=>j!=i&&x>r[0]-.05&&x<r[2]+.05&&z>r[1]-.05&&z<r[3]+.05);
+ /* 1 nužymėjimas */
+ {const g=lay('nuz');const pts=[[minX-1.5,minZ-1.5],[maxX+1.5,minZ-1.5],[maxX+1.5,1.5],[minX-1.5,1.5]];
+  pts.forEach(p=>g.box('stake',p[0],.4,p[1],.07,.8,.07));
+  for(let i=0;i<4;i++){const a=pts[i],b=pts[(i+1)%4];const dx=b[0]-a[0],dz=b[1]-a[1];g.box('string',(a[0]+b[0])/2,.6,(a[1]+b[1])/2,Math.hypot(dx,dz),.03,.03,0,-Math.atan2(dz,dx));}
+  R.forEach(r=>{g.box('spray',(r[0]+r[2])/2,.02,r[1],r[2]-r[0],.01,.12);g.box('spray',(r[0]+r[2])/2,.02,r[3],r[2]-r[0],.01,.12);g.box('spray',r[0],.02,(r[1]+r[3])/2,.12,.01,r[3]-r[1]);g.box('spray',r[2],.02,(r[1]+r[3])/2,.12,.01,r[3]-r[1]);});}
+ /* 2 žemės darbai */
+ {const g=lay('zem');R.forEach(r=>{g.box('soil',(r[0]+r[2])/2,.05,(r[1]+r[3])/2,r[2]-r[0]+5,.02,r[3]-r[1]+5);g.box('sand',(r[0]+r[2])/2,.17,(r[1]+r[3])/2,r[2]-r[0]+1.6,.34,r[3]-r[1]+1.6);});
+  g.prim('pile',UCONE,maxX+5,1.1,minZ-4,6,2.2,5);g.prim('sand',UCONE,minX-4,.8,minZ-3,4,1.6,4);}
+ /* 3 kanalizacija */
+ {const g=lay('kan');const cx=(R[0][0]+R[0][2])/2-2;const za=R[0][1]+2,zb=6;
+  g.prim('pipeO',UCYL,cx,.42,(za+zb)/2,.16,zb-za,.16,Math.PI/2);
+  R.forEach(r=>{const z=(r[1]+r[3])/2;g.prim('pipeO',UCYL,(r[0]+r[2])/2,.42,z,.11,r[2]-r[0]-3,.11,0,0,Math.PI/2);[[r[0]+2,z],[r[2]-2,z],[(r[0]+r[2])/2,r[1]+2]].forEach(p=>g.prim('pipeO',UCYL,p[0],.9,p[1],.11,1,.11));});
+  g.prim('pipeO',UCYL,cx,.5,5,.6,1,.6);g.prim('frame',UCYL,cx,1.02,5,.65,.05,.65);}
+ /* 4 įvadai */
+ {const g=lay('ivd');const x=maxX-3;const za=R[0][1]+2,zb=6.2;
+  g.prim('pipeB',UCYL,x,.4,(za+zb)/2,.07,zb-za,.07,Math.PI/2);
+  g.prim('pipeK',UCYL,x+.8,.4,(za+zb)/2,.07,zb-za,.07,Math.PI/2);
+  g.prim('pipeB',UCYL,x,.9,R[0][1]+2,.07,1,.07);g.prim('pipeK',UCYL,x+.8,.9,R[0][1]+2,.07,1,.07);
+  g.box('ebox',x+.4,.7,5.8,.8,1.4,.35);}
+ /* 5 EPS */
+ {const g=lay('eps');R.forEach(r=>{const w=r[2]-r[0]+.6,d=r[3]-r[1]+.6,cx=(r[0]+r[2])/2,cz=(r[1]+r[3])/2;g.box('eps',cx,.47,cz,w,.26,d);
+  g.box('eps',cx,.6,r[1]-.15,w,.5,.3);g.box('eps',cx,.6,r[3]+.15,w,.5,.3);g.box('eps',r[0]-.15,.6,cz,.3,.5,d);g.box('eps',r[2]+.15,.6,cz,.3,.5,d);});}
+ /* 6 armatūra */
+ {const g=lay('arm');R.forEach(r=>{g.prim('rebar',UPL,(r[0]+r[2])/2,.63,(r[1]+r[3])/2,r[2]-r[0]+.2,1,r[3]-r[1]+.2);});}
+ /* 7 grindinis šildymas */
+ {const g=lay('gri');R.forEach((r,i)=>{if(T.low&&T.low[i]==1&&h.t!='long')return;g.prim('heat',UPL,(r[0]+r[2])/2,.66,(r[1]+r[3])/2,r[2]-r[0]-.6,1,r[3]-r[1]-.6);});g.box('manif',R[0][0]+1.5,.9,R[0][1]+1,.9,.5,.2);}
+ /* 8 betonavimas */
+ {const g=lay('bet');R.forEach(r=>g.box('conc',(r[0]+r[2])/2,.68,(r[1]+r[3])/2,r[2]-r[0]+.6,.15,r[3]-r[1]+.6));}
+ /* 9 sienos + angos */
+ const winList=[];
+ {const g=lay('sie');R.forEach((r,i)=>{const hh=wh(i);g.box('wall',(r[0]+r[2])/2,H0+hh/2,(r[1]+r[3])/2,r[2]-r[0],hh,r[3]-r[1]);
+  if(!T.flat){const ri=roofInfo(r);[-1,1].forEach(s=>g.prim('wall',UTRI,s*(ri.len/2-.12),H0+hh,0,ri.span,ri.hr,.24,0,Math.PI/2,0,new THREE.Matrix4().copy(ri.base)));}
+  const sides=[[r[0],r[3],r[2],r[3],0,1],[r[0],r[1],r[2],r[1],0,-1],[r[0],r[1],r[0],r[3],-1,0],[r[2],r[1],r[2],r[3],1,0]];
+  sides.forEach(([ax,az,bx,bz,nx,nz],si)=>{const len=Math.hypot(bx-ax,bz-az);const n=Math.max(1,Math.floor(len/(nz?3.6:4.2)));
+   for(let k=0;k<n;k++){const t=(k+.5)/n;const x=ax+(bx-ax)*t,z=az+(bz-az)*t;if(inOther(x+nx*.3,z+nz*.3,i))continue;
+    const back=nz==-1,front=nz==1&&i==0&&k==Math.floor(n/2);const ww=front?1.1:back?2.2:1.4,wh2=front?2.2:back?2.3:1.5,y=front||back?H0+wh2/2+.05:H0+1.75;
+    if(T.low&&T.low[i]==1&&!back&&!front){if(nz!=1)continue;winList.push({x,z,nx,nz,ww:2.6,hh:2.2,y:H0+1.15,door:1,gar:1});continue;}
+    winList.push({x,z,nx,nz,ww,hh:wh2,y,door:front});}});});
+  if(fp){const fr=winList.filter(w=>w.nz==1&&!w.gar);fr.forEach(w=>{if(w.door){w.door=0;w.ww=1.4;w.hh=1.5;w.y=H0+1.75;}});
+   const cs=fp.pw?[(minX+fp.pw[0])/2,(fp.pw[0]+maxX)/2]:[(minX+maxX)/2];
+   cs.forEach((cx,ui)=>{const side=fr.filter(w=>!fp.pw||(ui?w.x>fp.pw[0]:w.x<fp.pw[0]));if(!side.length)return;const w=side.reduce((a,b)=>Math.abs(b.x-cx)<Math.abs(a.x-cx)?b:a);Object.assign(w,{door:1,ww:1.1,hh:2.2,y:H0+1.15});});}
+  if(fp&&fp.pw){const top=H0+WH+Math.max(...R.map(r=>Math.min(r[2]-r[0],r[3]-r[1])*.33))+.25;g.box('frame',fp.pw[0],(H0+top)/2,(fp.pw[1]+fp.pw[2])/2,.24,top-H0,fp.pw[2]-fp.pw[1]+.3);}
+  R.forEach(r=>g.prim('ao',UPL,(r[0]+r[2])/2,.12,(r[1]+r[3])/2,(r[2]-r[0])*1.9,1,(r[3]-r[1])*1.9));
+  winList.forEach(w=>{const o=.09;g.box('open',w.x+w.nx*o,w.y,w.z+w.nz*o,w.nx?.06:w.ww,w.hh,w.nz?.06:w.ww);});}
+ /* 10 stogo konstrukcija */
+ {const g=lay('stk');R.forEach((r,i)=>{if(T.flat)return;const hh=wh(i),ri=roofInfo(r),b=ri.base,y=H0+hh,a=Math.atan2(ri.hr,ri.span/2),rl=Math.hypot(ri.span/2,ri.hr);
+  for(let x=-ri.len/2+.3;x<=ri.len/2-.2;x+=1.2){g.box('truss',x,y+.08,0,.06,.16,ri.span+.6,0,0,b);[-1,1].forEach(s=>g.box('truss',x,y+ri.hr/2+.08,s*ri.span/4,.06,.16,rl+.5,s*a,0,b));g.box('truss',x,y+ri.hr/2,0,.06,ri.hr,.12,0,0,b);}
+  g.box('truss',0,y+ri.hr+.05,0,ri.len,.2,.1,0,0,b);});}
+ /* 11 stogo danga */
+ {const g=lay('std');R.forEach((r,i)=>{const hh=wh(i);if(T.flat){g.box('roof',(r[0]+r[2])/2,H0+hh+.15,(r[1]+r[3])/2,r[2]-r[0]+.5,.3,r[3]-r[1]+.5);return;}
+  const ri=roofInfo(r),b=ri.base,y=H0+hh,ov=.45,half=ri.span/2+ov,a=Math.atan2(ri.hr,ri.span/2),drop=ov*ri.hr/(ri.span/2),rl=Math.hypot(half,ri.hr+drop);
+  [-1,1].forEach(s=>g.box('roof',0,y+(ri.hr-drop)/2+.12,s*(half/2),ri.len+2*ov,.18,rl,s*a,0,b));
+  g.box('frame',0,y+ri.hr+.14,0,ri.len+2*ov,.14,.35,0,0,b);
+  [-1,1].forEach(s=>{g.prim('gutter',UCYL,0,y-drop+.02,s*(half+.04),.17,ri.len+2*ov,.17,0,0,Math.PI/2,b);g.box('gutter',0,y-drop+.12,s*(half-.05),ri.len+2*ov,.22,.06,0,0,b);
+   [-1,1].forEach(e=>g.prim('gutter',UCYL,e*(ri.len/2+ov-.3),(y-drop)/2+.3,s*(ri.span/2+.16),.1,y-drop-.4,.1,0,0,0,b));});
+  g.prim('gutter',UCYL,ri.len*.22,y+ri.hr*.55,-ri.span*.18,.16,1.2,.16,0,0,0,b);});}
+ /* 12 langai */
+ {const g=lay('lan');winList.forEach(w=>{const f=.14,gl=.19;const W2=w.nx?.08:w.ww+.12,D2=w.nz?.08:w.ww+.12;
+  g.box('frame',w.x+w.nx*f,w.y,w.z+w.nz*f,W2,w.hh+.12,D2);
+  if(w.door||w.gar)g.box(w.gar?'frame':'door',w.x+w.nx*gl,w.y-.02,w.z+w.nz*gl,w.nx?.03:w.ww-.1,w.hh-.1,w.nz?.03:w.ww-.1);
+  else{g.box('glass',w.x+w.nx*gl,w.y,w.z+w.nz*gl,w.nx?.03:w.ww-.14,w.hh-.14,w.nz?.03:w.ww-.14);if(w.hh<2)g.box('sill',w.x+w.nx*.2,w.y-w.hh/2-.07,w.z+w.nz*.2,w.nx?.24:w.ww+.2,.05,w.nz?.24:w.ww+.2);g.box('frame',w.x+w.nx*(gl+.01),w.y,w.z+w.nz*(gl+.01),w.nx?.03:.06,w.hh-.14,w.nz?.03:.06);}});}
+ /* 13 fasadas */
+ {const g=lay('fas');const main=h.t=='red'||h.t=='wood'?T.fin[0]:([3,7].includes(h.num%10)?'brick':'shale');
+  R.forEach((r,i)=>{const hh=wh(i),f=i==0?main:(T.fin[i]||main);g.box(f,(r[0]+r[2])/2,H0+hh/2,(r[1]+r[3])/2,r[2]-r[0]+.12,hh+.02,r[3]-r[1]+.12);
+  if(!T.flat){const ri=roofInfo(r);[-1,1].forEach(s=>g.prim(T.gw,UTRI,s*(ri.len/2-.05),H0+hh,0,ri.span+.1,ri.hr+.03,.14,0,Math.PI/2,0,new THREE.Matrix4().copy(ri.base)));}
+  g.box('frame',(r[0]+r[2])/2,.58,(r[1]+r[3])/2,r[2]-r[0]+.72,.56,r[3]-r[1]+.72);});
+  const dw=winList.find(w=>w.door&&!w.gar);if(dw&&h.t!='wood'&&h.t!='red')g.box('wood',dw.x,H0+wh(0)/2,dw.z+.08,3.2,wh(0),.06);
+  if(dw)g.box('frame',dw.x,H0+2.55,dw.z+.7,2.2,.12,1.4);}
+ /* pastoliai (automatiškai tarp sienų ir fasado) */
+ {const g=lay('scaf');R.forEach((r,i)=>{const hh=wh(i)+.4;const sides=[[r[0]-1,r[3]+1,r[2]+1,r[3]+1],[r[0]-1,r[1]-1,r[2]+1,r[1]-1],[r[0]-1,r[1]-1,r[0]-1,r[3]+1],[r[2]+1,r[1]-1,r[2]+1,r[3]+1]];
+  sides.forEach(([ax,az,bx,bz])=>{const len=Math.hypot(bx-ax,bz-az),n=Math.ceil(len/2.5);for(let k=0;k<=n;k++){const t=k/n;g.box('scaf',ax+(bx-ax)*t,H0+hh/2,az+(bz-az)*t,.06,hh,.06);}
+   const cx=(ax+bx)/2,cz=(az+bz)/2,horiz=az==bz;[1.4,hh].forEach(y=>{g.box('scaf',cx,H0+y,cz,horiz?len:.05,.05,horiz?.05:len);g.box('plank',cx,H0+y-.05,cz,horiz?len:.5,.04,horiz?.5:len);});});});}
+ /* 15 aplinkotvarka (sklypo koordinatėmis: centras 0, gatvė ties +pd/2) */
+ {const g=lay('apl');const zf=h.pd/2-6.5,pw=h.pw,pd=h.pd;
+  g.box('lawn',0,.06,0,pw-.4,.02,pd-.4);
+  g.box('pav',maxX-2.6,.09,(pd/2+zf)/2,4.6,.02,6.6);g.box('pav',(R[0][0]+R[0][2])/2-2,.09,(pd/2+zf)/2,1.4,.02,6.6);
+  [-1,1].forEach(sd=>g.box('hedge',sd*(pw/2-.35),.55,0,.55,1.1,pd-.8));
+  g.box('hedge',0,.55,-pd/2+.35,pw-.8,1.1,.55);}
+ /* 16 perduota */
+ {const g=lay('per');g.prim('frame',UCYL,-h.pw/2+1.2,1.4,6.2,.06,2.8,.06);g.box('flag',-h.pw/2+1.6,2.5,6.2,.8,.5,.03);}
+ return L;
+}
+
+/* ---------- SCENE ASSEMBLY ---------- */
+const houseObj={};const pickables=[];const overlays={};const labels={};
+const xMin=-330,xMax=X0+W+25;
+const BX=X0+W+8;
+function world(){
+ const g=new GB();MAT.ground=M({map:TX.meadow,color:0xd9e3cf});
+ g.box('ground',0,-.05,(Z0+zEnd)/2,BX*2,.1,zEnd-Z0+26);
+ const road=(x0,z0,x1,z1,w)=>{const cx=(x0+x1)/2,cz=(z0+z1)/2,len=Math.hypot(x1-x0,z1-z0),ry=-Math.atan2(z1-z0,x1-x0);g.box('walk',cx,.03,cz,len,.04,w+2,0,ry);g.box('asph',cx,.06,cz,len,.04,w,0,ry);};
+ road(-BX,Z0-6,BX,Z0-6,8);road(0,Z0-6,0,zEnd+6,7);road(-BX,zEnd+6,BX,zEnd+6,6);
+ STREETS.forEach(s2=>road(0,s2.z,s2.dir*(X0+W),s2.z,6));
+ scene.add(g.build(false));
+ const lp=[];const ring=o=>{const x0=o.cx-o.pw/2+.2,x1=o.cx+o.pw/2-.2,z0=o.cz-o.pd/2+.2,z1=o.cz+o.pd/2-.2;lp.push(x0,.09,z0,x1,.09,z0,x1,.09,z0,x1,.09,z1,x1,.09,z1,x0,.09,z1,x0,.09,z1,x0,.09,z0);};
+ HOUSES.forEach(ring);
+ const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));scene.add(new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x8a9a7c,transparent:true,opacity:.7})));
+ const sc=sun.shadow.camera;Object.assign(sc,{left:-BX-20,right:BX+20,top:300,bottom:-300,near:10,far:1500});sc.updateProjectionMatrix();
+ sun.target.position.set(0,0,(Z0+zEnd)/2);sun.position.copy(sun.target.position).addScaledVector(SUNDIR,700);sun.target.updateMatrixWorld();
+}
+
+function addHouse(h){
+ const root=new THREE.Group();root.position.set(h.cx,0,h.cz);root.rotation.y=h.rot;scene.add(root);
+ const hg=new THREE.Group();hg.position.z=h.pd/2-6.5;root.add(hg);
+ const L=buildHouse(h);const objs={};
+ for(const k in L){const o=L[k].build();(k=='apl'?root:hg).add(o);objs[k]=o;}
+ const sg=new THREE.PlaneGeometry(h.pw-.6,h.pd-.6);const uva=sg.attributes.uv;for(let i=0;i<uva.count;i++)uva.setXY(i,uva.getX(i)*h.pw,uva.getY(i)*h.pd);
+ const site=new THREE.Mesh(sg,MAT.soil);site.rotation.x=-Math.PI/2;site.position.y=.035;site.receiveShadow=true;root.add(site);
+ const ov=new THREE.Mesh(new THREE.PlaneGeometry(h.pw-.6,h.pd-.6),new THREE.MeshBasicMaterial({color:0x2e9d57,transparent:true,opacity:.45,depthWrite:false}));ov.rotation.x=-Math.PI/2;ov.position.y=1.2;ov.visible=false;ov.renderOrder=3;root.add(ov);overlays[h.id]=ov;
+ const pick=new THREE.Mesh(new THREE.BoxGeometry(h.pw,10,h.pd),new THREE.MeshBasicMaterial({visible:false}));pick.position.y=5;pick.userData.id=h.id;root.add(pick);pickables.push(pick);
+ const sc=document.createElement('canvas');sc.width=128;sc.height=56;const st=new THREE.CanvasTexture(sc);st.encoding=THREE.sRGBEncoding;
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:st,depthTest:false,transparent:true}));sp.position.set(h.cx,10,h.cz);sp.renderOrder=10;scene.add(sp);
+ const wc=document.createElement('canvas');wc.width=wc.height=64;const wt=new THREE.CanvasTexture(wc);wt.encoding=THREE.sRGBEncoding;const ws=new THREE.Sprite(new THREE.SpriteMaterial({map:wt,depthTest:false,transparent:true}));ws.position.set(h.cx,10,h.cz);ws.center.set(1.75,.5);ws.renderOrder=11;ws.visible=false;scene.add(ws);
+ labels[h.id]={sp,sc,st,ws,wc,wt,wl:''};
+ const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(h.pw-.3,.01,h.pd-.3)),new THREE.LineBasicMaterial({color:0xf26b1d}));edge.position.y=.12;edge.visible=false;root.add(edge);
+ houseObj[h.id]={root,objs,site,edge};
+}
+function drawWarn(id){const l=labels[id];const W=warns(id);const lv=W.some(w=>w.l=='r')?'r':W.length?'o':'';l.ws.visible=!!lv&&l.sp.visible!==false&&!PREVIEW;if(lv&&l.wl!=lv){const g=l.wc.getContext('2d');g.clearRect(0,0,64,64);g.fillStyle=lv=='r'?'#d9483b':'#e8890c';g.beginPath();g.arc(32,32,29,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=4;g.stroke();g.fillStyle='#fff';g.font='900 42px Hanken Grotesk, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('!',32,35);l.wt.needsUpdate=true;}l.wl=lv;}
+function drawLabel(id){drawWarn(id);const l=labels[id],g=l.sc.getContext('2d'),c=cnt(id),sel=SEL==id||MULTI.has(id);
+ g.clearRect(0,0,128,56);g.fillStyle=sel?'#f26b1d':'rgba(21,24,28,.88)';g.beginPath();g.roundRect?g.roundRect(6,4,116,38,9):g.rect(6,4,116,38);g.fill();
+ g.beginPath();g.moveTo(56,42);g.lineTo(64,52);g.lineTo(72,42);g.fill();
+ g.fillStyle='#fff';g.font='800 23px Hanken Grotesk, sans-serif';g.textBaseline='middle';g.textAlign='center';g.fillText(id[0]=='S'?'S-'+id.slice(1):id.slice(1),64,20);
+ g.fillStyle='rgba(255,255,255,.22)';g.fillRect(16,33,96,4);g.fillStyle=c==NS?'#5fd68a':'#ffb27a';g.fillRect(16,33,96*c/NS,4);
+ l.st.needsUpdate=true;}
+const HIDE={nuz:'bet',zem:'apl',kan:'apl',ivd:'apl',arm:'bet',gri:'bet'};
+const heat=p=>new THREE.Color().setHSL(.0+p*.33,.75,.45);
+function applyHouse(id){const o=houseObj[id];if(!o)return;const d=i=>done(id,i);
+ ST.forEach((s,i)=>{if(o.objs[s[0]])o.objs[s[0]].visible=d(i)&&!(HIDE[s[0]]&&d(SI[HIDE[s[0]]]));});
+ o.objs.scaf.visible=d(SI.sie)&&!d(SI.fas);
+ const any=ST.some((s,i)=>d(i));o.site.visible=any&&!d(SI.apl);
+ o.objs.lan.children.forEach(m=>{if(m.userData.key=='glass')m.material=d(SI.vid)?MAT.glassLit:MAT.glass;});
+ const ov=overlays[id];let show=false;
+ if(filterDoc){show=true;ov.material.color.set(DIDX[id+'|'+filterDoc]?0x2e9d57:0xd9483b);}
+ else if(filterStage>=0){show=true;ov.material.color.set(d(filterStage)?0x2e9d57:0xd9483b);}
+ else if(colorMode){show=true;const c=PREVIEW?PREVIEW/NS:cnt(id)/NS;ov.material.color.copy(heat(c));}
+ ov.visible=show;o.edge.visible=SEL==id||MULTI.has(id);drawLabel(id);dirty();}
+const applyAll=()=>HOUSES.forEach(h=>applyHouse(h.id));
+
+/* ---------- CAMERA (fiksuotas kampas, tik priartinimas ir slinkimas) ---------- */
+const VDIR=new THREE.Vector3(-Math.cos(.92),Math.sin(.92),0);const CEN=new THREE.Vector3(0,0,(Z0+zEnd)/2);
+let FIT=null;
+function computeFit(){const r=view.getBoundingClientRect();const asp=Math.max(.3,r.width/Math.max(1,r.height));
+ cam.position.copy(CEN).addScaledVector(VDIR,1000);cam.up.set(0,1,0);cam.lookAt(CEN);cam.updateMatrixWorld();
+ let a=1e9,b=-1e9,c=1e9,d=-1e9;[[-BX,Z0-10],[BX,Z0-10],[-BX,zEnd+10],[BX,zEnd+10]].forEach(([x,z])=>[0,9].forEach(y=>{_v.set(x,y,z).applyMatrix4(cam.matrixWorldInverse);a=Math.min(a,_v.x);b=Math.max(b,_v.x);c=Math.min(c,_v.y);d=Math.max(d,_v.y);}));
+ let w=(b-a)*1.03,h=(d-c)*1.05;if(w/h<asp)w=h*asp;else h=w/asp;
+ const R=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0),U=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1);
+ const T=CEN.clone().addScaledVector(R,(a+b)/2).addScaledVector(U,(c+d)/2);FIT={w,h,T};}
+function setFrustum(){cam.left=-FIT.w/2;cam.right=FIT.w/2;cam.top=FIT.h/2;cam.bottom=-FIT.h/2;cam.updateProjectionMatrix();}
+function placeCam(T,zoom){ctl.target.copy(T);cam.position.copy(T).addScaledVector(VDIR,1000);cam.zoom=zoom;cam.updateProjectionMatrix();ctl.update();}
+function fitAll(animate){computeFit();setFrustum();if(animate)flyCam(FIT.T,1);else placeCam(FIT.T,1);req();}
+function flyCam(T,zoom,ms=700){const t0=ctl.target.clone(),z0=cam.zoom,s0=performance.now();anim=t=>{let k=Math.min(1,(t-s0)/ms);k=k<.5?2*k*k:1-(-2*k+2)**2/2;placeCam(new THREE.Vector3().lerpVectors(t0,T,k),z0+(zoom-z0)*k);if(k>=1)anim=null;};req();}
+function flyTo(id){const h=HM[id];const r=view.getBoundingClientRect();const off=(r.width>820&&SEL)?FIT.w/Math.max(cam.zoom,3)*.12:0;
+ const R=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0);flyCam(new THREE.Vector3(h.cx,0,h.cz).addScaledVector(R,off),Math.max(cam.zoom,3.2));}
+function resize(){const r=view.getBoundingClientRect();renderer.setSize(r.width,r.height,false);const T=ctl.target.clone(),z=cam.zoom;computeFit();setFrustum();if(!resize.done){placeCam(FIT.T,1);resize.done=1;}else placeCam(T,z);req();}
+const ro=new ResizeObserver(resize);ro.observe(view);
+function updLabels(){const r=view.getBoundingClientRect();const LS=r.width<600?(cam.zoom<1.6?.62:.8):1;const wpp=(cam.right-cam.left)/cam.zoom/Math.max(1,r.width);for(const k in labels){labels[k].sp.scale.set(LS*54*wpp,LS*23.6*wpp,1);labels[k].ws.scale.set(LS*26*wpp,LS*26*wpp,1);}}
+function frame(t){raf=0;if(anim){anim(t);if(anim)req();}updLabels();renderer.render(scene,cam);}
+ctl.addEventListener('change',req);
+$0('#fitAll').onclick=()=>fitAll(true);
+
+/* picking */
+const ray=new THREE.Raycaster(),mp=new THREE.Vector2();let down=null;const tip=document.getElementById('tip');
+function pickAt(e){const r=renderer.domElement.getBoundingClientRect();mp.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mp,cam);const h=ray.intersectObjects(pickables)[0];return h&&h.object.userData.id;}
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;const id=pickAt(e);if(!id)return;
+ if(e.shiftKey||e.ctrlKey||e.metaKey){MULTI.has(id)?MULTI.delete(id):MULTI.add(id);applyHouse(id);renderSide();}else select(id,false);});
+renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerType!='mouse')return;const id=pickAt(e);renderer.domElement.style.cursor=id?'pointer':'';
+ if(id){const r=stage.getBoundingClientRect(),h=HM[id];tip.hidden=false;tip.textContent=h.addr+' · '+(FP[id]&&FP[id].u==2?'dvibutis':'vienbutis')+' · '+cnt(id)+'/'+NS+' etapų';tip.style.left=(e.clientX-r.left+14)+'px';tip.style.top=(e.clientY-r.top+10)+'px';}else tip.hidden=true;});
+renderer.domElement.addEventListener('pointerleave',()=>tip.hidden=true);
+
+/* ---------- UI ---------- */
+let TAB='houses';let LOG=[];let me=null,userApi=null,dbApi=null,canWrite=false;const names={};
+const stageName=i=>ST[i][1];
+function renderTop(){let t=0;const per=ST.map(()=>0);HOUSES.forEach(h=>ST.forEach((s,i)=>{if(realDone(h.id,i)){t++;per[i]++;}}));
+ const N=HOUSES.length*NS;$('#totp').textContent=Math.round(t/N*100)+'%';$('#totd').textContent=`atlikta etapų ${t} iš ${N}`;
+ const fin=HOUSES.filter(h=>cnt(h.id)==NS).length,started=HOUSES.filter(h=>cnt(h.id)>0).length-fin;
+ $('#seg').innerHTML=`<i style="width:${fin/HOUSES.length*100}%;background:var(--ok)"></i><i style="width:${started/HOUSES.length*100}%;background:var(--acc)"></i>`;
+ $('#seg').title=`Baigta ${fin}, vykdoma ${started}, nepradėta ${HOUSES.length-fin-started}`;return per;}
+function renderSide(){const per=renderTop();renderBar();if(PANEL)renderPanel();const p=$('#pane');
+ if(TAB=='houses'){p.innerHTML=GROUPS.map(g=>{const c=g.ids.reduce((s,id)=>s+cnt(id),0);return `<div class="grp"><h3><span>${esc(g.name)}</span><span>${Math.round(c/(g.ids.length*NS)*100)}%</span></h3>`+
+  g.ids.map(id=>{const c=cnt(id);return `<div class="hrow${SEL==id?' sel':''}" data-id="${id}">${(()=>{const W=warns(id);const lv=W.some(w=>w.l=="r")?"r":W.length?"o":"";return lv?`<span class="hw ${lv}" title="${esc(W.map(w=>w.t).join("\n"))}">!</span>`:"<span></span>";})()}<input type="checkbox" aria-label="Pasirinkti ${esc(HM[id].addr)}" ${MULTI.has(id)?'checked':''}><span class="n">${id[0]=='S'?'S-'+id.slice(1):'Nr. '+id.slice(1)}</span><span class="mini">${ST.map((s,i)=>`<i class="${realDone(id,i)?'d':''}"></i>`).join('')}</span><span class="cc">${HCNT[id]?BUB+HCNT[id]:''}</span><span class="dc${(DCNT[id]||0)==DK.length?' ok':''}" title="Dokumentai">${DCNT[id]||0}/${DK.length} dok.</span><span class="pc">${Math.round(c/NS*100)}%</span></div>`;}).join('')+'</div>';}).join('');}
+ else if(TAB=='stages'){p.innerHTML=`<div class="empty">Paspauskite etapą: žalia – atlikta, raudona – dar ne. Paspaudus dar kartą filtras išsijungia.</div>`+ST.map((s,i)=>`<div class="strow${filterStage==i?' on':''}" data-s="${i}"><span class="k">${i+1}</span><span><b>${esc(s[1])}</b><div class="bar"><i style="width:${per[i]/HOUSES.length*100}%"></i></div></span><span class="v">${per[i]} / ${HOUSES.length}</span></div>`).join('')+`<h4 class="sec">Dokumentai (paspauskite – žalia: yra, raudona: trūksta)</h4>`+DK.map(([k,l])=>{const n=HOUSES.filter(h=>DIDX[h.id+'|'+k]).length;return `<div class="strow${filterDoc==k?' on':''}" data-dk="${k}"><span class="k">D</span><span><b>${esc(l)}</b><div class="bar"><i style="width:${n/HOUSES.length*100}%"></i></div></span><span class="v">${n} / ${HOUSES.length}</span></div>`;}).join('');}
+ else if(TAB=='chat'){const dr=saveDrafts(p);p.innerHTML=`<div class="chat"><div class="empty" style="padding:6px 2px">Bendras projekto pokalbis – matys visi darbų vadovai ir direktorius.</div>${thread('_','_P')}</div>`;loadDrafts(p,dr);bindThreads(p,'_P');const th=p.querySelector('.thr');if(th&&!dr.f)p.scrollTop=p.scrollHeight;}
+ else if(TAB=='comments'){const CL=COMM.filter(c=>c.h!='_P');p.innerHTML=CL.length?'<div class="clist">'+CL.slice(0,120).map(c=>`<div class="ci" data-h="${esc(c.h)}" data-s="${esc(c.s)}"><small><b>${esc(HM[c.h]?HM[c.h].addr:c.h)}</b> · ${esc(stLabel(c.s))}</small><small>${esc(names[c.by]||'…')} · ${esc(fmtT(c.t))}</small>${c.text?`<p>${esc(c.text)}</p>`:''}${imgs(c,3)}</div>`).join('')+'</div>':'<div class="empty">Komentarų dar nėra. Atidarykite namą ir prie bet kurio etapo paspauskite komentaro ženkliuką.</div>';}
+ else{p.innerHTML=LOG.length?`<ul class="log">`+LOG.map(l=>`<li><b>${esc(HM[l.h]?HM[l.h].addr:l.h)}</b> · ${esc(logTxt(l))}${l.n?` (+ ${l.n} ankstesni etapai automatiškai)`:''}<small>${esc(new Date(l.t).toLocaleString('lt-LT'))}${l.by?' · '+esc(names[l.by]||'…'):''}</small></li>`).join('')+'</ul>':'<div class="empty">Kol kas pakeitimų nėra. Pažymėjus etapą, įrašas atsiras čia.</div>';}
+ const b=$('#bulk');b.hidden=MULTI.size==0;$('#bn').textContent=MULTI.size+' '+(MULTI.size==1?'namas pažymėtas':'namai pažymėti');}
+$('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dataset.t;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x==b));renderSide();resolveNames();});
+$('#pane').addEventListener('click',e=>{const ci=e.target.closest('.ci');if(ci){OPEN.add(ci.dataset.s);select(ci.dataset.h,true);return;}const r=e.target.closest('.hrow');if(r){const id=r.dataset.id;if(e.target.type=='checkbox'){e.target.checked?MULTI.add(id):MULTI.delete(id);applyHouse(id);renderSide();return;}select(id,true);return;}
+ const s=e.target.closest('.strow');if(s&&s.dataset.dk){const k=s.dataset.dk;filterDoc=filterDoc==k?null:k;filterStage=-1;$('#banner').hidden=!filterDoc;$('#banner').textContent=filterDoc?'Dokumentas: '+DK.find(x=>x[0]==k)[1]:'';applyAll();renderSide();return;}
+ if(s){const i=+s.dataset.s;filterStage=filterStage==i?-1:i;filterDoc=null;$('#banner').hidden=filterStage<0;$('#banner').textContent=filterStage<0?'':'Filtras: '+ST[filterStage][1];applyAll();renderSide();}});
+$('#bst').innerHTML=ST.map((s,i)=>`<option value="${i}">${i+1}. ${esc(s[1])}</option>`).join('');$('#bdt').value=today();
+$('#bclr').onclick=()=>{const ids=[...MULTI];MULTI.clear();ids.forEach(applyHouse);renderSide();};
+$('#bdo').onclick=()=>{[...MULTI].forEach(id=>setStage(id,+$('#bst').value,true,$('#bdt').value||today()));};
+$('#bdk').innerHTML=DK.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('');
+$('#bdf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f&&MULTI.size)uploadDoc([...MULTI],$('#bdk').value,f);};
+document.addEventListener('click',e=>{const im=e.target.closest('.ph img');if(im){const lb=$('#lb');lb.querySelector('img').src=im.src;lb.querySelector('p').textContent=im.dataset.cap||'';lb.hidden=false;return;}if(e.target.closest('#lb'))$('#lb').hidden=true;});
+document.addEventListener('keydown',e=>{if(e.key=='Escape')$('#lb').hidden=true;});
+$('#bun').onclick=()=>{[...MULTI].forEach(id=>setStage(id,+$('#bst').value,false));};
+
+function renderBar(){const b=$('#mbar');const blk=Object.values(BLK).reduce((a,l)=>a+l.length,0);
+ const ch=MO.map(m=>{let need=0,late=0,wait=0;HOUSES.forEach(h=>{const st=ordState(h.id,m);if(st=='need')need++;else if(st=='late')late++;else if(st=='u')wait++;});
+  return `<button class="chip${PANEL=='m:'+m.k?' on':''}" data-p="m:${m.k}">${esc(m.n)}${late?`<i class="r" title="reikia jau dabar">${late}</i>`:''}${need?`<i class="o" title="laikas užsakyti">${need}</i>`:''}${wait?`<i class="b" title="užsakyta, laukiama">${wait}</i>`:''}${!late&&!need&&!wait?'<i class="g">✓</i>':''}</button>`;}).join('');
+ b.innerHTML=`<span class="lbl">Užsakymai ir trukdžiai</span><button class="chip${PANEL=='blk'?' on':''}" data-p="blk">Trukdžiai${blk?`<i class="r">${blk}</i>`:'<i class="g">0</i>'}</button>${ch}<button class="chip${PANEL=='stock'?' on':''}" data-p="stock">Medžiagų likučiai<i class="b">${STOCK.length}</i></button><button class="chip" data-tab="chat">Bendras pokalbis${COMM.filter(c=>c.h=='_P').length?`<i class="b">${COMM.filter(c=>c.h=='_P').length}</i>`:''}</button>`;}
+$('#mbar').addEventListener('click',e=>{const c=e.target.closest('.chip');if(!c)return;if(c.dataset.tab){TAB=c.dataset.tab;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x.dataset.t==TAB));renderSide();return;}
+ PANEL=PANEL==c.dataset.p?null:c.dataset.p;if(PANEL&&SEL){const p=SEL;SEL=null;applyHouse(p);$('#card').hidden=true;}renderPanel();renderBar();});
+function hRow(id,right){const h=HM[id];return `<div class="mrow"><span><a data-h="${id}">${esc(h.addr)}</a><small>${esc(h.grp)} · ${cnt(id)}/${NS} etapų</small></span><span class="bt">${right}</span></div>`;}
+function renderPanel(){const P=$('#mp');if(!PANEL){P.hidden=true;return;}P.hidden=false;let body='',title='',sub='';
+ if(PANEL.startsWith('m:')){const m=MO.find(x=>'m:'+x.k==PANEL);title=m.n;sub=`${m.why[0].toUpperCase()+m.why.slice(1)}; reikia iki etapo „${ST[SI[m.need]][1]}“. Pristatymas ~${m.lead}`;
+  const G={late:[],need:[],u:[],a:[]};HOUSES.forEach(h=>{const st=ordState(h.id,m);if(G[st])G[st].push(h.id);});
+  const B=(id,st)=>st=='u'?`<button class="btn" data-o="${id}|a">Atvežta</button><button class="btn" data-o="${id}|">Atšaukti</button>`:st=='a'?`<button class="btn" data-o="${id}|u">Grąžinti į užsakyta</button>`:`<button class="btn pri" data-o="${id}|u">Užsakyta</button>`;
+  const sec=(t,k)=>G[k].length?`<h4 class="mp-h">${t} (${G[k].length})</h4>`+G[k].map(id=>hRow(id,B(id,k))).join(''):'';
+  body=sec('Reikia jau dabar','late')+sec('Laikas užsakyti','need')+sec('Užsakyta, laukiama','u')+sec('Atvežta','a')||'<div class="empty">Šiuo metu nieko užsakyti nereikia.</div>';
+  body=body||'<div class="empty">Šiuo metu nieko užsakyti nereikia.</div>';}
+ else if(PANEL=='blk'){title='Trukdžiai';sub='Pastabos, kuriose pažymėta „Darbai stoja“ arba minimas įšalas, vėlavimas, trūkstamos medžiagos ir pan.';
+  const L=Object.values(BLK).flat().sort((a,b)=>b.t-a.t);
+  body=L.length?L.map(c=>`<div class="mrow"><span><a data-h="${esc(c.h)}" data-s="${esc(c.s)}">${esc(HM[c.h]?HM[c.h].addr:c.h)}</a><small>${esc(stLabel(c.s))} · ${esc(names[c.by]||'…')} · ${esc(fmtT(c.t))}</small><span style="font-size:13px">${esc(c.text||'')}</span></span><span class="bt"><button class="btn" data-r="${esc(c.id)}">Išspręsta</button></span></div>`).join(''):'<div class="empty">Aktyvių trukdžių nėra.</div>';}
+ else if(PANEL=='stock'){title='Medžiagų likučiai';sub='Kas liko objekte ar sandėlyje ir gali būti panaudota kitur.';
+  body=`<form class="stf" id="stf"><input id="stn" placeholder="Medžiaga" required><input id="stq" placeholder="Kiekis" inputmode="decimal"><input id="stu" placeholder="vnt."><input class="w" id="stw" placeholder="Kur yra (pvz. Ryto g. 33 sklypas)"><button class="btn pri" type="submit">Pridėti</button></form>`+
+   (STOCK.length?STOCK.map(x=>`<div class="mrow"><span><b>${esc(x.name)}</b> ${esc(x.qty||'')} ${esc(x.unit||'')}<small>${esc(x.where||'')}${x.where?' · ':''}${esc(names[x.by]||'…')} · ${esc(fmtT(x.t))}</small></span><span class="bt"><button class="btn" data-x="${esc(x.id)}">Panaudota</button></span></div>`).join(''):'<div class="empty">Likučių sąrašas tuščias.</div>');}
+ P.innerHTML=`<div class="ch"><h2 style="font-size:22px">${esc(title)}</h2><button class="x" aria-label="Uždaryti">×</button><div class="meta">${esc(sub)}</div></div><div class="cb">${body}</div>`;
+ P.querySelector('.x').onclick=()=>{PANEL=null;renderPanel();renderBar();};
+ P.querySelectorAll('a[data-h]').forEach(a=>a.onclick=()=>{if(a.dataset.s)OPEN.add(a.dataset.s);select(a.dataset.h,true);});
+ P.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{const [id,st]=b.dataset.o.split('|');setOrder(id,PANEL.slice(2),st);});
+ P.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>resolveC(b.dataset.r));
+ P.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{if(!dbApi)return;try{await dbApi.doc('stock/'+b.dataset.x).delete();}catch(e){status('Nepavyko: '+(e&&e.code||e));}});
+ const f=P.querySelector('#stf');if(f)f.onsubmit=async e=>{e.preventDefault();if(!dbApi){status('Vietinis režimas.');return;}const name=$('#stn').value.trim();if(!name)return;try{await dbApi.collection('stock').add({name:name.slice(0,120),qty:$('#stq').value.trim().slice(0,20),unit:$('#stu').value.trim().slice(0,12),where:$('#stw').value.trim().slice(0,140),by:me||null,t:Date.now()});status('Likutis pridėtas');}catch(err){status('Nepavyko: '+(err&&err.code||err));}};}
+/* orai */
+const WD=['Sk','Pr','An','Tr','Kt','Pn','Št'];
+function wIcon(sym,pp,tx){sym=sym||(pp>=60?(tx<=0.5?'snow':'rain'):pp>=40?'cloudy':'partlycloudy');
+ const cl='<path d="M8 21h13a5 5 0 0 0 .6-9.96A7 7 0 0 0 8.3 12.3 4.4 4.4 0 0 0 8 21z" fill="#c7ced6" stroke="#8a949e" stroke-width="1"/>';
+ const sun='<circle cx="11" cy="11" r="5" fill="#f5b400"/>';
+ let x='';if(/snow/.test(sym))x='<g fill="#2f6fd6"><circle cx="11" cy="25" r="1.3"/><circle cx="16" cy="27" r="1.3"/><circle cx="21" cy="25" r="1.3"/></g>';else if(/sleet/.test(sym))x='<g fill="#2f6fd6"><circle cx="11" cy="25" r="1.3"/></g><path d="M17 24l-1 4M22 24l-1 4" stroke="#2f6fd6" stroke-width="1.6"/>';else if(/rain/.test(sym))x='<path d="M11 24l-1 4M16 24l-1 4M21 24l-1 4" stroke="#2f6fd6" stroke-width="1.6"/>';
+ const body=/clearsky/.test(sym)?sun:/fair|partly/.test(sym)?sun+cl:cl;return `<svg viewBox="0 0 30 30" aria-hidden="true">${body}${x}</svg>`;}
+const symLt=s=>!s?'':/heavysnow/.test(s)?'stiprus sniegas':/snow/.test(s)?'sniegas':/sleet/.test(s)?'šlapdriba':/heavyrain/.test(s)?'liūtis':/rain/.test(s)?'lietus':/fog/.test(s)?'rūkas':/clearsky/.test(s)?'giedra':/fair/.test(s)?'mažai debesų':/partly/.test(s)?'pragiedruliai':'debesuota';
+function renderWx(){const x=$('#wx');const W=WX;const t0=today();
+ let h=`<h5>Orai · Dobrovolė<small>${W?'yr.no · '+esc(new Date(W.upd).toLocaleString('lt-LT',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})):'yr.no'}</small></h5>${mcpApi?'<button class="btn wb" id="wxr">Atnaujinti</button>':''}`;
+ if(!W||!W.days){x.innerHTML=h+'<div class="empty" style="padding:8px">Prognozė dar neįkelta.</div>';}
+ else{h+=(W.days.filter(d=>d.d>=t0).length?W.days.filter(d=>d.d>=t0):W.days).map(d=>{const dt=new Date(d.d+'T12:00:00');const fr=(d.pf!=null?d.pf>=70:d.tn<0);
+  return `<div class="wd${d.d==t0?' td':''}${d.sym?'':' ext'}" title="${esc(symLt(d.sym)||'')}"><span class="dn">${d.d==t0?'Šiandien':WD[dt.getDay()]} <small>${dt.getDate()}d.</small></span>${wIcon(d.sym,d.pp,d.tx)}<span class="tt">${Math.round(d.tx)}° <span class="mn">${Math.round(d.tn)}°</span></span><span class="pr">${d.mm!=null&&d.sym?d.mm+' mm':(d.pp!=null?'kritul. '+d.pp+'%':'')}${d.w?' · '+Math.round(d.w)+' m/s':''}</span>${fr?`<span class="fr">šalna${d.pf!=null?' '+d.pf+'%':''}</span>`:''}</div>`;}).join('');x.innerHTML=h;}
+ const b=$('#wxr');if(b)b.onclick=refreshWx;}
+const YR='https://www.yr.no/api/v0/locations/2-593030/';
+async function refreshWx(){const b=$('#wxr');if(b){b.disabled=true;b.textContent='Kraunama…';}
+ const txt=r=>(r.content||[]).map(c=>c.text||'').join('\n');const js=t=>JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
+ try{const r1=await mcpApi.callTool('host:claude_browser','preview_start',{url:YR+'subseasonalforecast'},{cache:false});const tab=(txt(r1).match(/tabId[:\s"]+([\w-]+)/)||[])[1];
+  const S=js(txt(await mcpApi.callTool('host:claude_browser','get_page_text',tab?{tabId:tab,max_chars:400000}:{max_chars:400000},{cache:false})));
+  let F=null;try{await mcpApi.callTool('host:claude_browser','navigate',tab?{tabId:tab,url:YR+'forecast'}:{url:YR+'forecast'},{cache:false});F=js(txt(await mcpApi.callTool('host:claude_browser','get_page_text',tab?{tabId:tab,max_chars:400000}:{max_chars:400000},{cache:false})));}catch(e){}
+  const W=wxBuild(S,F);if(!W.days.length)throw {code:'tuščia'};
+  if(dbApi)await dbApi.doc('meta/weather').set(W);WX=W;renderWx();status('Orų prognozė atnaujinta');}
+ catch(e){status('Orų atnaujinti nepavyko: '+(e&&(e.code||e.message)||e));if(b){b.disabled=false;b.textContent='Atnaujinti';}}}
+function wxBuild(S,F){const fd={};if(F&&F.dayIntervals)F.dayIntervals.forEach(d=>{fd[d.start.slice(0,10)]={sym:d.twentyFourHourSymbol,mm:d.precipitation&&d.precipitation.value,tx:d.temperature&&d.temperature.max,tn:d.temperature&&d.temperature.min,w:d.wind&&d.wind.max};});
+ const M={};Object.keys(fd).forEach(k=>M[k]={d:k,...fd[k]});
+ ((S&&S.sevenDayIntervals)||[]).forEach(w=>w.dayIntervals.forEach(d=>{const k=d.time.slice(0,10);const f=fd[k]||{};M[k]={d:k,tx:f.tx!=null?f.tx:d.airTemperatureMax,tn:f.tn!=null?f.tn:d.airTemperatureMin,pp:d.probabilityOfPrecipitation,ph:d.probabilityOfHeavyPrecipitation,pf:d.probabilityOfFrost,mm:f.mm!=null?f.mm:null,sym:f.sym||null,w:f.w||null};}));
+ return {days:Object.values(M).sort((a,b)=>a.d<b.d?-1:1),upd:(S&&S.updated)||new Date().toISOString(),src:'yr.no'};}
+function select(id,fly2){const prev=SEL;SEL=id;if(id){PANEL=null;$('#mp').hidden=true;}if(prev)applyHouse(prev);if(id){applyHouse(id);if(fly2)flyTo(id);}renderCard();renderSide();}
+const logTxt=l=>{if(String(l.s).startsWith('ord:')){const m=MO.find(x=>'ord:'+x.k==l.s);return (l.v==2?'atvežta':l.v==1?'užsakyta':'užsakymas atšauktas')+': '+(m?m.n:l.s);}return (l.v?'atlikta':'atžymėta')+': '+(ST[SI[l.s]]?ST[SI[l.s]][1]:l.s);};
+const imgs=(c,max)=>(c.img&&c.img.length)?`<div class="ph">${c.img.slice(0,max||20).map(a=>`<img src="${esc(window.__blob(a))}" loading="lazy" alt="Nuotrauka" data-cap="${esc((HM[c.h]?HM[c.h].addr:'')+' · '+stLabel(c.s)+' · '+fmtT(c.t)+(c.text?' · '+c.text:''))}">`).join('')}</div>`:'';
+function cmtHtml(c){const bl=isBlk(c);
+ return `<div class="cmt"><b>${esc(names[c.by]||(c.by?'…':'Nežinomas'))}</b><time>${esc(fmtT(c.t))}</time>${bl?(c.res?'<span class="tg ok">Išspręsta</span>':`<span class="tg">Trukdis</span><button class="res" data-c="${esc(c.id)}">Išspręsta</button>`):''}${c.by&&c.by===me?`<button class="del" data-c="${esc(c.id)}">Ištrinti</button>`:''}${c.text?`<p>${esc(c.text)}</p>`:''}${imgs(c)}</div>`;}
+function thread(sid,h=SEL){const L=CIDX[h+'|'+sid]||[];const P=PEND[h+'|'+sid]||[];
+ return `<div class="thr">${L.map(cmtHtml).join('')}
+ <form class="cf" data-s="${sid}"><div class="cfw" style="flex:1"><textarea maxlength="2000" rows="2" aria-label="Komentaras" placeholder="${h=='_P'?'Rašyti visiems…':L.length?'Atsakyti…':'Pastaba, nuotrauka…'}"></textarea>${h=='_P'?'':`<label class="bk"><input type="checkbox" class="blk"> Darbai stoja / trukdis</label>`}</div>${assetsApi?`<label class="btn phb" title="Pridėti nuotrauką">${CAM}<input type="file" hidden accept="image/*" multiple data-s="${sid}"></label>`:''}<button class="btn pri" type="submit">Siųsti</button></form>
+ ${P.length?`<div class="pv">${P.map((x,i)=>`<span><img src="${x.u}" alt=""><button type="button" data-rm="${i}" data-s="${sid}" aria-label="Pašalinti">×</button></span>`).join('')}</div>`:''}</div>`;}
+const rerender=h=>{if(h=='_P')renderSide();else renderCard();};
+function saveDrafts(root){const d={f:null,c:0,v:{}};root.querySelectorAll('form.cf textarea').forEach(t=>{const k=t.closest('form').dataset.s;d.v[k]=t.value;if(document.activeElement===t){d.f=k;d.c=t.selectionStart;}});return d;}
+function loadDrafts(root,d){root.querySelectorAll('form.cf').forEach(f=>{const t=f.querySelector('textarea');if(d.v[f.dataset.s])t.value=d.v[f.dataset.s];if(d.f==f.dataset.s){t.focus();try{t.setSelectionRange(d.c,d.c);}catch(e){}}});}
+function bindThreads(root,h){
+ root.querySelectorAll('form.cf').forEach(f=>{const t=f.querySelector('textarea');
+  t.addEventListener('keydown',e=>{if(e.key=='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();f.requestSubmit();}});
+  f.onsubmit=e=>{e.preventDefault();const txt=t.value.trim();if(!txt&&!(PEND[h+'|'+f.dataset.s]||[]).length)return;const bk=f.querySelector('input.blk');addComment(h,f.dataset.s,txt,t,f.querySelector('button[type=submit]'),bk&&bk.checked);};});
+ root.querySelectorAll('input[type=file][data-s]').forEach(inp=>inp.onchange=async()=>{const k=h+'|'+inp.dataset.s;const L=PEND[k]||(PEND[k]=[]);for(const f of inp.files){if(!/^image\//.test(f.type)&&!/\.(jpe?g|png|heic|webp)$/i.test(f.name)){status('Galima pridėti tik nuotraukas.');continue;}const b=await shrink(f);L.push({b,u:URL.createObjectURL(b)});}inp.value='';rerender(h);});
+ root.querySelectorAll('.pv button').forEach(b=>b.onclick=()=>{const L=PEND[h+'|'+b.dataset.s]||[];const x=L.splice(+b.dataset.rm,1)[0];if(x)URL.revokeObjectURL(x.u);rerender(h);});
+ root.querySelectorAll('.del[data-c]').forEach(b=>b.onclick=()=>{if(b.dataset.armed){delComment(b.dataset.c);}else{b.dataset.armed=1;b.textContent='Tikrai ištrinti?';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Ištrinti';}},4000);}});
+ root.querySelectorAll('.res[data-c]').forEach(b=>b.onclick=()=>resolveC(b.dataset.c));}
+async function resolveC(id){if(!dbApi){status('Vietinis režimas.');return;}try{await dbApi.doc('comments/'+id).update({res:1,resBy:me||null,resT:Date.now()});status('Pažymėta kaip išspręsta');}catch(e){status('Nepavyko: '+(e&&e.code||e));}}
+function ordHtml(){const o=(DATA[SEL]&&DATA[SEL].ord)||{};
+ return `<div class="ord"><h4>Medžiagų užsakymai</h4>${MO.map(m=>{const st=ordState(SEL,m),v=o[m.k];
+  const note=st=='done'?'Etapas atliktas':st=='late'?`<small class="r">Reikia jau dabar – ${esc(ST[SI[m.need]][1].toLowerCase())} kitas etapas</small>`:st=='need'?`<small class="o">Laikas užsakyti (laukti ${esc(m.lead)})</small>`:st=='u'?`Užsakyta ${esc(v.d||'')} · laukiama`:st=='a'?`Atvežta ${esc(v.d||'')}`:`Užsakyti vėliau: ${esc(m.why)}`;
+  return `<div class="orw"><b>${esc(m.n)}</b><select data-m="${m.k}" aria-label="${esc(m.n)}"><option value="">Neužsakyta</option><option value="u"${v&&v.s=='u'?' selected':''}>Užsakyta</option><option value="a"${v&&v.s=='a'?' selected':''}>Atvežta</option></select>${note.startsWith('<small')?note:`<small>${note}</small>`}</div>`;}).join('')}</div>`;}
+function setOrder(id,k,st){const cur=DATA[id]||{stages:{}};const val=st?{s:st,d:today(),by:me||null}:null;const ord={...(cur.ord||{})};if(val)ord[k]=val;else delete ord[k];DATA[id]={...cur,ord};applyHouse(id);renderSide();if(SEL==id)renderCard();if(PANEL)renderPanel();
+ if(!dbApi){status('Vietinis režimas: nesaugoma.');return;}
+ enqueue(id,async()=>{const ref=dbApi.doc('houses/'+id);try{await ref.update({ord:{[k]:val}});}catch(e){if(e&&e.code=='invalid_argument')await ref.set({stages:{},ord:{[k]:val}});else throw e;}
+  await dbApi.collection('log').add({t:Date.now(),h:id,s:'ord:'+k,v:st=='a'?2:st=='u'?1:0,by:me||null});status('Išsaugota');});}
+function docsHtml(){const n=DCNT[SEL]||0;
+ return `<div class="docs"><h4>Dokumentai <span>${n} iš ${DK.length}</span></h4>${DK.map(([k,l])=>{const L=DIDX[SEL+'|'+k]||[];
+  return `<div class="dk${L.length?' ok':''}"><span class="dst">${L.length?'✓':'!'}</span><span class="dl"><b>${esc(l)}</b>${L.length?L.map(f=>`<span class="fi"><a href="${esc(window.__blob(f.a))}" target="_blank" rel="noopener">${esc(f.name||'failas')}</a>${f.by&&f.by===me?` <button class="del" data-d="${esc(f.id)}">šalinti</button>`:''}</span>`).join(''):'<small>Trūksta</small>'}</span>${assetsApi?`<label class="btn up">Įkelti<input type="file" hidden accept="application/pdf,image/*" data-k="${k}"></label>`:''}</div>`;}).join('')}
+  ${assetsApi?'':'<div class="empty" style="padding:6px 4px;font-size:12px">Įkelti dokumentus ir nuotraukas gali tik tie, kam suteikta teisė redaguoti arba naudotis puslapiu.</div>'}</div>`;}
+function renderCard(){const c=$('#card');if(!SEL){c.hidden=true;return;}const h=HM[SEL],d=DATA[SEL]||{},s=d.stages||{},n=cnt(SEL);
+ const dr=saveDrafts(c);const sc=c.querySelector('.cb')?c.querySelector('.cb').scrollTop:0;
+ const u=(UNITS[SEL]||[]);const W=warns(SEL);
+ c.hidden=false;$('#mp').hidden=true;PANEL=null;
+ c.innerHTML=`<div class="ch"><h2>${esc(h.addr)}</h2><button class="x" aria-label="Uždaryti">×</button><div class="meta">${esc(h.grp)} · <b>${FP[SEL]&&FP[SEL].u==2?'Dvibutis (2 butai)':'Vienbutis'}</b> · ${n} iš ${NS} etapų · ${Math.round(n/NS*100)}%</div><div class="meta" style="font-size:12px">Kontūras: ${esc(FP[SEL]?FP[SEL].src:'—')}</div>
+ <div class="units">${u.map(x=>`<span class="${x.sold?'sold':''}">${esc(x.c)} · ${x.a} m² · ${x.sold?'parduotas':'laisvas'}</span>`).join('')}</div></div>
+ <div class="cb">${W.length?`<div class="warn"><h4>Dėmesio</h4>${W.map(w=>`<div class="${w.l}">${esc(w.t)}</div>`).join('')}</div>`:''}${docsHtml()}${ordHtml()}<div class="empty" style="padding:6px 6px 4px;font-size:13px">Pažymėjus etapą, visi ankstesni etapai pažymimi automatiškai.</div>${ST.map((st,i)=>{const v=s[st[0]];const L=CIDX[SEL+'|'+st[0]]||[];const last=L[L.length-1];const bl=L.some(x=>isBlk(x)&&!x.res);
+  return `<div class="stw"><div class="st${v?' d':''}" data-i="${i}"><button class="ck" aria-label="${esc(st[1])}" aria-pressed="${!!v}">${v?'✓':''}</button><span class="t">${i+1}. ${esc(st[1])}${bl?'<span class="tg">Trukdis</span>':''}${last?`<span class="last">${esc(names[last.by]||'…')}: ${esc(last.text||'nuotrauka')}</span>`:(st[2]?`<small>${esc(st[2])}</small>`:'')}</span><input type="date" value="${esc(v&&v.d||today())}" aria-label="Data"><button class="cm${L.length?' has':''}" data-s="${st[0]}" aria-expanded="${OPEN.has(st[0])}" aria-label="Komentarai: ${L.length}">${BUB}${L.length||''}</button></div>${OPEN.has(st[0])?thread(st[0]):''}</div>`;}).join('')}
+ <div class="gen"><h4>Bendri komentarai apie namą</h4>${d.note?`<div class="thr"><div class="cmt"><b>Ankstesnė pastaba</b><p>${esc(d.note)}</p></div></div>`:''}${thread('_')}</div></div>`;
+ c.querySelector('.x').onclick=()=>select(null);
+ c.querySelectorAll('.st').forEach(r=>{const i=+r.dataset.i;r.querySelector('.ck').onclick=()=>setStage(SEL,i,!realDone(SEL,i),r.querySelector('input').value||today());r.querySelector('input').onchange=e=>{if(realDone(SEL,i))setStage(SEL,i,true,e.target.value);};});
+ c.querySelectorAll('.cm').forEach(b=>b.onclick=()=>{const k=b.dataset.s;OPEN.has(k)?OPEN.delete(k):OPEN.add(k);renderCard();if(OPEN.has(k)){const t=c.querySelector(`form[data-s="${k}"] textarea`);t&&t.focus();}});
+ c.querySelectorAll('select[data-m]').forEach(sel=>sel.onchange=()=>setOrder(SEL,sel.dataset.m,sel.value));
+ loadDrafts(c,dr);bindThreads(c,SEL);
+ c.querySelectorAll('input[type=file][data-k]').forEach(inp=>inp.onchange=()=>{const f=inp.files[0];inp.value='';if(f)uploadDoc([SEL],inp.dataset.k,f);});
+ c.querySelectorAll('.del[data-d]').forEach(b=>b.onclick=()=>{if(b.dataset.armed){delDoc(b.dataset.d);}else{b.dataset.armed=1;b.textContent='tikrai?';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='šalinti';}},4000);}});
+ c.querySelector('.cb').scrollTop=sc;}
+async function shrink(f){try{const bm=await createImageBitmap(f);const k=Math.min(1,1920/Math.max(bm.width,bm.height));const cv=document.createElement('canvas');cv.width=Math.round(bm.width*k);cv.height=Math.round(bm.height*k);cv.getContext('2d').drawImage(bm,0,0,cv.width,cv.height);const b=await new Promise(r=>cv.toBlob(r,'image/jpeg',.84));return b||f;}catch(e){return f;}}
+async function addComment(h,sid,txt,ta,btn,blk){if(!dbApi){status('Vietinis režimas: komentarai nesaugomi. Atidarykite per claude.ai.');return;}
+ const pk=h+'|'+sid,P=PEND[pk]||[];btn.disabled=true;const ids=[];
+ try{for(let i=0;i<P.length;i++){if(!assetsApi)throw {code:'not_granted'};status(`Įkeliama nuotrauka ${i+1} iš ${P.length}…`);const r=await assetsApi.upload(P[i].b,{type:P[i].b.type&&/^image\/(jpeg|png|webp|gif)$/.test(P[i].b.type)?P[i].b.type:'image/jpeg'});ids.push(r.id);}
+  const doc={h,s:sid,text:txt.slice(0,2000),by:me||null,t:Date.now()};if(ids.length)doc.img=ids;if(blk)doc.block=1;
+  await dbApi.collection('comments').add(doc);ta.value='';P.forEach(x=>URL.revokeObjectURL(x.u));delete PEND[pk];status(ids.length?'Išsaugota su nuotraukomis':'Komentaras išsaugotas');
+  ta.value='';rerender(h);}
+ catch(e){status('Išsaugoti nepavyko: '+errTxt(e));}finally{btn.disabled=false;}}
+const errTxt=e=>{const c=e&&e.code;return c=='too_large'?'failas per didelis (iki 32 MB)':c=='unsupported_type'?'netinkamas failo tipas – galima PDF arba nuotrauka':c=='not_granted'?'neturite teisės įkelti failų':c=='quota_or_state'?'baigėsi vieta failams':c||String(e);};
+async function delComment(id){if(!dbApi)return;const c=COMM.find(x=>x.id==id);try{await dbApi.doc('comments/'+id).delete();status('Komentaras ištrintas');if(c&&c.img&&assetsApi)for(const a of c.img){try{await assetsApi.delete(a);}catch(e){}}}catch(e){status('Ištrinti nepavyko: '+(e&&e.code||e));}}
+async function uploadDoc(hs,k,f){if(!dbApi||!assetsApi){status('Neturite teisės įkelti failų.');return;}
+ let type=f.type;if(!type&&/\.pdf$/i.test(f.name))type='application/pdf';
+ if(!/^(application\/pdf|image\/(jpeg|png|webp|gif))$/.test(type)){if(/^image\//.test(type)||/\.heic$/i.test(f.name)){f=await shrink(f);type='image/jpeg';}else{status('Galima įkelti PDF arba nuotrauką. Word/Excel/DWG failą išsaugokite kaip PDF.');return;}}
+ try{status('Įkeliamas dokumentas…');const r=await assetsApi.upload(f,{type});
+  for(const h of hs)await dbApi.collection('docs').add({h,k,name:(f.name||'dokumentas').slice(0,140),a:r.id,ct:r.contentType,size:r.sizeBytes,by:me||null,t:Date.now()});
+  status(`Dokumentas įkeltas${hs.length>1?' '+hs.length+' namams':''}`);}catch(e){status('Įkelti nepavyko: '+errTxt(e));}}
+async function delDoc(id){const d=DOCS.find(x=>x.id==id);if(!d||!dbApi)return;try{await dbApi.doc('docs/'+id).delete();status('Dokumentas pašalintas');
+ if(assetsApi&&!DOCS.some(x=>x.id!=id&&x.a==d.a)){try{await assetsApi.delete(d.a);}catch(e){}}}catch(e){status('Pašalinti nepavyko: '+(e&&e.code||e));}}
+function indexDocs(){DIDX={};DCNT={};[...DOCS].sort((a,b)=>a.t-b.t).forEach(d=>{const k=d.h+'|'+d.k;if(!DIDX[k]){DIDX[k]=[];DCNT[d.h]=(DCNT[d.h]||0)+1;}DIDX[k].push(d);});}
+function indexComments(){CIDX={};HCNT={};BLK={};[...COMM].sort((a,b)=>a.t-b.t).forEach(c=>{(CIDX[c.h+'|'+c.s]=CIDX[c.h+'|'+c.s]||[]).push(c);if(c.h!='_P')HCNT[c.h]=(HCNT[c.h]||0)+1;if(isBlk(c)&&!c.res)(BLK[c.h]=BLK[c.h]||[]).push(c);});}
+document.addEventListener('keydown',e=>{if(e.key=='Escape'&&SEL&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName))select(null);});
+
+/* ---------- DATA ---------- */
+const chains={};const enqueue=(id,fn)=>chains[id]=(chains[id]||Promise.resolve()).then(fn).catch(err=>{status('Nepavyko išsaugoti: '+(err&&err.code||err));});
+function status(t){$('#status').textContent=t;}
+function setStage(id,i,on,date){
+ const sid=ST[i][0];const val=on?{d:date||today(),by:me||null}:null;
+ const cur=DATA[id]||{stages:{}};const upd={[sid]:val};let auto=0;
+ if(on)for(let j=0;j<i;j++){const k=ST[j][0];if(!(cur.stages&&cur.stages[k])){upd[k]={d:val.d,by:me||null,auto:1};auto++;}}
+ DATA[id]={...cur,stages:{...cur.stages,...upd}};applyHouse(id);renderSide();if(SEL==id)renderCard();
+ if(!dbApi){status('Vietinis režimas: pakeitimai nesaugomi (neprisijungta prie bendros bazės).');return;}
+ enqueue(id,async()=>{const ref=dbApi.doc('houses/'+id);try{await ref.update({stages:upd,t:Date.now()});}catch(e){if(e&&e.code=='invalid_argument'){await ref.set({stages:upd,t:Date.now()});}else throw e;}
+  await dbApi.collection('log').add({t:Date.now(),h:id,s:sid,v:on?1:0,by:me||null,...(auto?{n:auto}:{})});status('Išsaugota '+new Date().toLocaleTimeString('lt-LT'));});
+}
+function saveNote(id,txt){const cur=DATA[id]||{stages:{}};DATA[id]={...cur,note:txt};if(!dbApi)return;
+ enqueue(id,async()=>{const ref=dbApi.doc('houses/'+id);try{await ref.update({note:txt});}catch(e){if(e&&e.code=='invalid_argument')await ref.set({stages:{},note:txt});else throw e;}status('Pastaba išsaugota');});}
+async function resolveNames(){if(!userApi)return;const ids=[...new Set([...LOG.map(l=>l.by),...COMM.map(c=>c.by)].filter(Boolean))].filter(i=>!(i in names));if(!ids.length)return;try{const ps=await userApi.profiles(ids);ids.forEach(i=>names[i]=(ps[i]&&ps[i].name)||'Kolega');renderSide();if(SEL)renderCard();}catch(e){}}
+async function connect(){
+ const to=setTimeout(()=>status('Bendra bazė neatsako – rodomas vietinis režimas.'),10000);
+ try{dbApi=await window.claude?.use?.('db');userApi=await window.claude?.use?.('user');}catch(e){dbApi=null;}
+ if(!dbApi){clearTimeout(to);status('Vietinis režimas: žymėjimai nesaugomi. Atidarykite per claude.ai, kad duomenys būtų bendri.');return;}
+ try{me=userApi?await userApi.id():null;}catch(e){}
+ dbApi.collection('houses').onSnapshot(snap=>{clearTimeout(to);const nd={};snap.docs.forEach(d=>{const v=d.data();if(v)nd[d.id]={stages:{...(v.stages||{})},ord:{...(v.ord||{})},note:v.note||''};});
+  for(const k in nd){for(const s in nd[k].stages)if(!nd[k].stages[s])delete nd[k].stages[s];for(const s in nd[k].ord)if(!nd[k].ord[s])delete nd[k].ord[s];}
+  DATA=nd;applyAll();renderSide();if(SEL)renderCard();status(snap.metadata.fromCache?'Įkelta iš atmintinės, tikrinama…':'Demo · pakeitimai išsaugoti šioje naršyklėje');},
+  err=>{clearTimeout(to);status('Nepavyko gauti duomenų: '+(err&&err.code||''));});
+ dbApi.collection('docs').orderBy('t','desc').limit(3000).onSnapshot(snap=>{DOCS=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.h&&x.k&&x.a);indexDocs();renderSide();if(SEL)renderCard();if(filterDoc)applyAll();},()=>{});
+ window.claude.use('assets').then(a=>{assetsApi=a;$('#bdocs').hidden=!a;if(SEL)renderCard();}).catch(()=>{});
+ dbApi.collection('comments').orderBy('t','desc').limit(1000).onSnapshot(snap=>{COMM=snap.docs.map(d=>({id:d.id,...d.data()})).filter(c=>c.h&&(c.text||(c.img&&c.img.length)));indexComments();applyAll();renderSide();if(SEL)renderCard();resolveNames();},err=>status('Komentarų gauti nepavyko: '+(err&&err.code||'')));
+ dbApi.collection('stock').orderBy('t','desc').limit(500).onSnapshot(snap=>{STOCK=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.name);renderBar();if(PANEL=='stock')renderPanel();},()=>{});
+ dbApi.doc('meta/weather').onSnapshot(sn=>{if(sn.exists){WX=sn.data();renderWx();}},()=>{});
+ window.claude.use('mcp').then(m=>{mcpApi=m;renderWx();}).catch(()=>{});
+ dbApi.collection('log').orderBy('t','desc').limit(60).onSnapshot(snap=>{LOG=snap.docs.map(d=>d.data()).filter(Boolean);if(TAB=='log'){renderSide();resolveNames();}},()=>{});
+}
+
+/* ---------- PREVIEW / TOGGLES ---------- */
+$('#pv').addEventListener('input',e=>{PREVIEW=+e.target.value;$('#pvo').textContent=PREVIEW?`Peržiūra: visi namai iki „${ST[PREVIEW-1][1]}“ (nesaugoma)`:'Rodoma tikra eiga. Slinkite, kad pamatytumėte etapus.';
+ $('#banner').hidden=!PREVIEW&&filterStage<0;if(PREVIEW)$('#banner').textContent='Peržiūra · '+PREVIEW+'. '+ST[PREVIEW-1][1];else if(filterStage>=0)$('#banner').textContent='Filtras: '+ST[filterStage][1];applyAll();});
+$('#tglLab').onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!='true';e.currentTarget.setAttribute('aria-pressed',on);for(const k in labels){labels[k].sp.visible=on;drawWarn(k);}req();};
+$('#tglCol').onclick=e=>{colorMode=e.currentTarget.getAttribute('aria-pressed')!='true';e.currentTarget.setAttribute('aria-pressed',colorMode);applyAll();};
+
+/* ---------- START ---------- */
+world();HOUSES.forEach(addHouse);
+$('#nh').textContent=HOUSES.length;renderWx();renderBar();
+resize();
+applyAll();renderSide();
+document.fonts&&document.fonts.ready.then(applyAll);
+$('#load').remove();
+fitAll(false);dirty();
+window.__T={setData:d=>{DATA=d;applyAll();renderSide();},setWx:w=>{WX=w;renderWx();},setComm:a=>{COMM=a;indexComments();renderSide();if(SEL)renderCard();},jump:(id,z)=>{const h=HM[id];placeCam(new THREE.Vector3(h.cx,0,h.cz),z||4);req();},HOUSES,DATA:()=>DATA,setPreview:v=>{$('#pv').value=v;$('#pv').dispatchEvent(new Event('input'));},select,cam,ctl};
+connect();
+}
+</script>
+
+
+</body></html>
